@@ -28,8 +28,12 @@ export interface GroupExpense {
   splitType: SplitType;
   notes: string | null;
   splits: { userId: string; amount: number }[];
+  /** A bill photo is stored on the server; any group member can open it. */
+  hasPhoto?: boolean;
   /** Saved on this phone, not yet accepted by the server. */
   pending?: boolean;
+  /** Local photo of a queued expense. */
+  photo?: string;
 }
 
 export interface CurrencyBalance {
@@ -54,6 +58,18 @@ export interface GroupExpenseInput {
   splitType: SplitType;
   splits: { userId: string; value: number | null }[];
   notes?: string | null;
+}
+
+/** A group expense saved on this phone and waiting to be sent. */
+export interface PendingGroupExpense {
+  groupId: string;
+  body: GroupExpenseInput;
+  photo?: string;
+}
+
+/** A queued group expense the server refused; the user can edit and resend it, or discard it. */
+export interface FailedGroupExpense extends PendingGroupExpense {
+  error: string;
 }
 
 export interface SettlementInput {

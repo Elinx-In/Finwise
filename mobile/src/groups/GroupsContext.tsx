@@ -18,12 +18,15 @@ import type {
   GroupRecurringInput,
   GroupExpenseInput,
   GroupKind,
+  FailedGroupExpense,
+  PendingGroupExpense,
   SettlementInput,
 } from "./types";
 
 const GROUPS_KEY = "finwise_groups_v1";
 const DETAILS_KEY = "finwise_group_details_v1";
 const OUTBOX_KEY = "finwise_group_outbox_v1";
+const FAILED_KEY = "finwise_group_failed_v1";
 
 interface GroupDetail {
   expenses: GroupExpense[];
@@ -33,15 +36,12 @@ interface GroupDetail {
   fetchedAt: string | null;
 }
 
-interface PendingGroupExpense {
-  groupId: string;
-  body: GroupExpenseInput;
-}
-
 interface GroupsContextType {
   groups: Group[];
   details: Record<string, GroupDetail>;
   pending: PendingGroupExpense[];
+  /** Group expenses the server refused; shown in the group so they can be fixed. */
+  failed: FailedGroupExpense[];
   loading: boolean;
   error: string | null;
   myUserId: string | undefined;
@@ -55,7 +55,12 @@ interface GroupsContextType {
   }) => Promise<string[]>;
   addMember: (groupId: string, email: string) => Promise<void>;
   /** Saved on the phone at once; sent to the server now or when the phone is next online. */
-  addGroupExpense: (groupId: string, input: GroupExpenseInput) => void;
+  addGroupExpense: (groupId: string, input: GroupExpenseInput, photo?: string) => void;
+  /** Sends an edited copy of a refused expense (keeping its photo). */
+  resendFailed: (expenseId: string, input: GroupExpenseInput) => void;
+  discardFailed: (expenseId: string) => void;
+  /** The bill photo of a group expense, as a data URL. */
+  getPhoto: (expenseId: string) => Promise<string>;
   settleUp: (groupId: string, input: SettlementInput) => Promise<void>;
   addRecurring: (groupId: string, input: GroupRecurringInput) => Promise<void>;
   stopRecurring: (groupId: string, recurringId: string) => Promise<void>;
@@ -83,6 +88,10 @@ export const GroupsProvider: React.FC<{ children: React.ReactNode }> = ({
   const [pending, setPending] = useState<PendingGroupExpense[]>(() =>
     storage.getJSON(OUTBOX_KEY, []),
   );
+  const [failed, setFailed] = useState<FailedGroupExpense[]>(() =>
+    storage.getJSON(FAILED_KEY, []),
+  );
+  const photos = useRef(new Map<string, string>());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const flushing = useRef(false);
@@ -99,6 +108,9 @@ export const GroupsProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     storage.setJSON(OUTBOX_KEY, pending);
   }, [pending]);
+  useEffect(() => {
+    storage.setJSON(FAILED_KEY, failed);
+  }, [failed]);
 
   const call = useCallback(
     <T,>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown) => {
@@ -166,14 +178,26 @@ export const GroupsProvider: React.FC<{ children: React.ReactNode }> = ({
     flushing.current = true;
     const touched = new Set<string>();
     try {
+      const offline = (e: unknown) => e instanceof ApiError && (e.status === 0 || e.status >= 500);
       for (const item of queue) {
+        let refused = false;
         try {
+          // A retry after a lost reply returns the saved expense, so re-sending is safe.
           await call("POST", `/groups/${item.groupId}/expenses`, item.body);
         } catch (e) {
-          // Network problem: keep the rest for later. A 4xx means the server refused it for good.
-          if (e instanceof ApiError && (e.status === 0 || e.status >= 500))
-            break;
-          setError(`"${item.body.title}" was not saved: ${message(e)}`);
+          // Network problem: keep the rest for later. A 4xx means the server refused it: keep it to fix.
+          if (offline(e)) break;
+          setFailed((f) => [...f.filter((x) => x.body.id !== item.body.id), { ...item, error: message(e) }]);
+          refused = true;
+        }
+        if (item.photo && !refused) {
+          try {
+            await call("PUT", `/expenses/${item.body.id}/photo`, { image: item.photo });
+            photos.current.set(item.body.id, item.photo);
+          } catch (e) {
+            if (offline(e)) break;
+            setError(`Bill photo for "${item.body.title}" was not saved: ${message(e)}`);
+          }
         }
         touched.add(item.groupId);
         setPending((p) => p.filter((x) => x.body.id !== item.body.id));
@@ -213,14 +237,31 @@ export const GroupsProvider: React.FC<{ children: React.ReactNode }> = ({
     );
   };
 
-  const addGroupExpense = (groupId: string, input: GroupExpenseInput) => {
-    const item = { groupId, body: input };
+  const addGroupExpense = (groupId: string, input: GroupExpenseInput, photo?: string) => {
+    const item: PendingGroupExpense = photo ? { groupId, body: input, photo } : { groupId, body: input };
     storage.setJSON(OUTBOX_KEY, [
       ...storage.getJSON<PendingGroupExpense[]>(OUTBOX_KEY, []),
       item,
     ]);
     setPending((p) => [...p, item]);
     void flush();
+  };
+
+  const discardFailed = (expenseId: string) =>
+    setFailed((f) => f.filter((x) => x.body.id !== expenseId));
+
+  const resendFailed = (expenseId: string, input: GroupExpenseInput) => {
+    const item = failed.find((x) => x.body.id === expenseId);
+    discardFailed(expenseId);
+    if (item) addGroupExpense(item.groupId, input, item.photo);
+  };
+
+  const getPhoto = async (expenseId: string) => {
+    const cached = photos.current.get(expenseId);
+    if (cached) return cached;
+    const { image } = await call<{ image: string }>("GET", `/expenses/${expenseId}/photo`);
+    photos.current.set(expenseId, image);
+    return image;
   };
 
   const settleUp = async (groupId: string, input: SettlementInput) => {
@@ -249,6 +290,7 @@ export const GroupsProvider: React.FC<{ children: React.ReactNode }> = ({
         groups,
         details,
         pending,
+        failed,
         loading,
         error,
         myUserId: profile?.userId,
@@ -257,6 +299,9 @@ export const GroupsProvider: React.FC<{ children: React.ReactNode }> = ({
         createGroup,
         addMember,
         addGroupExpense,
+        resendFailed,
+        discardFailed,
+        getPhoto,
         settleUp,
         addRecurring,
         stopRecurring,

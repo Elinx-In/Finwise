@@ -236,7 +236,7 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
         splitType: "equal",
         splits: group.members.map((m) => ({ userId: m.userId, value: null })),
         notes: fullNotes || null,
-      });
+      }, capturedImage || undefined);
       onClose();
       setCapturedImage(null);
       setMerchant("");

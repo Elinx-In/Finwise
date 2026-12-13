@@ -15,7 +15,10 @@ import {
   Repeat,
   Trash2,
   PieChart,
+  Camera,
+  AlertTriangle,
 } from "lucide-react";
+import { compressImage } from "../scan/ocr";
 import { useExpenses } from "../context/ExpenseContext";
 import { useSync } from "../sync/SyncContext";
 import { useGroups, myTotals } from "../groups/GroupsContext";
@@ -163,7 +166,7 @@ const ScreenHeader: React.FC<{
 type Screen =
   | { name: "list" }
   | { name: "detail"; id: string }
-  | { name: "add"; id: string }
+  | { name: "add"; id: string; retryId?: string }
   | { name: "budgets"; id: string }
   | {
       name: "settle";
@@ -179,7 +182,7 @@ export const GroupsView: React.FC = () => {
   if (screen.name === "detail")
     return <GroupDetail id={screen.id} go={setScreen} />;
   if (screen.name === "add")
-    return <AddGroupExpense id={screen.id} go={setScreen} />;
+    return <AddGroupExpense key={screen.retryId || "new"} id={screen.id} retryId={screen.retryId} go={setScreen} />;
   if (screen.name === "budgets")
     return <GroupBudgetEditor id={screen.id} go={setScreen} />;
   if (screen.name === "settle")
@@ -470,12 +473,13 @@ const GroupDetail: React.FC<{ id: string; go: (s: Screen) => void }> = ({
   id,
   go,
 }) => {
-  const { details, pending, myUserId, refreshGroup, addMember, stopRecurring } = useGroups();
+  const { details, pending, failed, myUserId, refreshGroup, addMember, stopRecurring, discardFailed } = useGroups();
   const { formatCurrency } = useExpenses();
   const group = useGroup(id);
   const detail = details[id];
   const [email, setEmail] = useState("");
   const [memberMsg, setMemberMsg] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<{ id: string; title: string; photo?: string } | null>(null);
 
   useEffect(() => {
     void refreshGroup(id);
@@ -493,7 +497,10 @@ const GroupDetail: React.FC<{ id: string; go: (s: Screen) => void }> = ({
       createdBy: myUserId || "",
       splits: [],
       pending: true,
+      hasPhoto: false,
+      photo: p.photo,
     }));
+  const refused = failed.filter((f) => f.groupId === id);
   const expenses = [...queued, ...(detail?.expenses || [])];
 
   const add = async () => {
@@ -650,6 +657,41 @@ const GroupDetail: React.FC<{ id: string; go: (s: Screen) => void }> = ({
         </Card>
       )}
 
+      {refused.length > 0 && (
+        <Card className="mb-3 border-rose-200 bg-rose-50">
+          <Label>Not saved ({refused.length})</Label>
+          {refused.map((f) => (
+            <div key={f.body.id} className="py-2 border-b border-rose-100 last:border-0">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold truncate">
+                    {f.body.title} · {formatCurrency(f.body.amount, f.body.currency)}
+                  </div>
+                  <div className="text-[11px] text-rose-700">Server refused it: {f.error}</div>
+                </div>
+              </div>
+              <div className="flex gap-2 mt-2 pl-6">
+                <button
+                  onClick={() => go({ name: "add", id, retryId: f.body.id })}
+                  className="text-xs font-bold px-3 py-1.5 rounded-full bg-indigo-600 text-white cursor-pointer"
+                >
+                  Edit &amp; resend
+                </button>
+                <button
+                  onClick={() => {
+                    if (window.confirm(`Discard "${f.body.title}"?`)) discardFailed(f.body.id);
+                  }}
+                  className="text-xs font-bold px-3 py-1.5 rounded-full bg-white text-rose-700 border border-rose-200 cursor-pointer"
+                >
+                  Discard
+                </button>
+              </div>
+            </div>
+          ))}
+        </Card>
+      )}
+
       <Card className="mb-3">
         <Label>Expenses</Label>
         {expenses.length === 0 && (
@@ -677,6 +719,15 @@ const GroupDetail: React.FC<{ id: string; go: (s: Screen) => void }> = ({
                 )}
               </div>
             </div>
+            {(e.hasPhoto || e.photo) && (
+              <button
+                onClick={() => setViewing({ id: e.id, title: e.title, photo: e.photo })}
+                className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700 cursor-pointer"
+                aria-label={`Bill photo for ${e.title}`}
+              >
+                <Camera className="w-4 h-4" />
+              </button>
+            )}
             <div className="text-sm font-bold">
               {formatCurrency(e.amount, e.currency)}
             </div>
@@ -722,31 +773,77 @@ const GroupDetail: React.FC<{ id: string; go: (s: Screen) => void }> = ({
           <div className="text-xs mt-2 text-slate-600">{memberMsg}</div>
         )}
       </Card>
+      {viewing && <PhotoViewer {...viewing} onClose={() => setViewing(null)} />}
     </div>
   );
 };
 
-const AddGroupExpense: React.FC<{ id: string; go: (s: Screen) => void }> = ({
+const PhotoViewer: React.FC<{ id: string; title: string; photo?: string; onClose: () => void }> = ({
   id,
+  title,
+  photo,
+  onClose,
+}) => {
+  const { getPhoto } = useGroups();
+  const [src, setSrc] = useState<string | null>(photo || null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (photo) return;
+    getPhoto(id)
+      .then(setSrc)
+      .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+  }, [id, photo, getPhoto]);
+  return (
+    <div className="fixed inset-0 z-50 bg-black/85 flex flex-col" role="dialog" aria-label={`Bill photo: ${title}`}>
+      <div className="flex items-center justify-between p-3 text-white">
+        <span className="text-sm font-semibold truncate">{title}</span>
+        <button onClick={onClose} className="p-2 cursor-pointer" aria-label="Close photo">
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+      <div className="flex-1 flex items-center justify-center p-3 overflow-auto">
+        {src ? (
+          <img src={src} alt={`Bill for ${title}`} className="max-w-full max-h-full rounded-lg" />
+        ) : (
+          <span className="text-sm text-white/80">{err ? `Could not load photo: ${err}` : "Loading photo…"}</span>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const AddGroupExpense: React.FC<{ id: string; retryId?: string; go: (s: Screen) => void }> = ({
+  id,
+  retryId,
   go,
 }) => {
-  const { addGroupExpense, addRecurring, myUserId } = useGroups();
+  const { addGroupExpense, addRecurring, myUserId, failed, resendFailed } = useGroups();
+  const retry = failed.find((f) => f.body.id === retryId);
+  const draft = retry?.body;
   const online = useSync().status !== "offline";
   const { categoriesList, formatCurrency } = useExpenses();
   const group = useGroup(id);
-  const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState(group?.baseCurrency || "INR");
-  const [title, setTitle] = useState("");
+  const [amount, setAmount] = useState(draft ? String(draft.amount) : "");
+  const [currency, setCurrency] = useState(draft?.currency || group?.baseCurrency || "INR");
+  const [title, setTitle] = useState(draft?.title || "");
   const [paidBy, setPaidBy] = useState(
-    myUserId || group?.members[0]?.userId || "",
+    draft && group?.members.some((m) => m.userId === draft.paidBy)
+      ? draft.paidBy
+      : myUserId || group?.members[0]?.userId || "",
   );
-  const [category, setCategory] = useState(categoriesList[0]?.name || "Other");
-  const [date, setDate] = useState(today());
-  const [type, setType] = useState<SplitType>("equal");
-  const [included, setIncluded] = useState<Set<string>>(
-    () => new Set(group?.members.map((m) => m.userId)),
+  const [category, setCategory] = useState(draft?.category || categoriesList[0]?.name || "Other");
+  const [date, setDate] = useState(draft?.date || today());
+  const [type, setType] = useState<SplitType>(draft?.splitType || "equal");
+  const [included, setIncluded] = useState<Set<string>>(() => {
+    const all = group?.members.map((m) => m.userId) || [];
+    return new Set(draft ? all.filter((u) => draft.splits.some((s) => s.userId === u)) : all);
+  });
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      (draft?.splits || []).filter((s) => s.value != null).map((s) => [s.userId, String(s.value)]),
+    ),
   );
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [photo, setPhoto] = useState<string | undefined>(undefined);
   const [repeat, setRepeat] = useState<"once" | RepeatCycle>("once");
   const [isSub, setIsSub] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -800,8 +897,8 @@ const AddGroupExpense: React.FC<{ id: string; go: (s: Screen) => void }> = ({
       }
       return;
     }
-    addGroupExpense(id, {
-      id: newId(),
+    const body = {
+      id: draft?.id || newId(),
       title: title.trim(),
       amount: Math.round(amt * 100) / 100,
       currency,
@@ -813,14 +910,24 @@ const AddGroupExpense: React.FC<{ id: string; go: (s: Screen) => void }> = ({
         userId: u,
         value: type === "equal" ? null : parseFloat(values[u] || "") || 0,
       })),
-    });
+      notes: draft?.notes ?? null,
+    };
+    if (draft) resendFailed(draft.id, body);
+    else addGroupExpense(id, body, photo);
     go({ name: "detail", id });
+  };
+
+  const pickPhoto = (file: File | undefined) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => setPhoto(await compressImage(reader.result as string));
+    reader.readAsDataURL(file);
   };
 
   return (
     <div className="max-w-xl mx-auto pb-24">
       <ScreenHeader
-        title="Add group expense"
+        title={draft ? "Fix and resend" : "Add group expense"}
         onBack={() => go({ name: "detail", id })}
       />
       <div className="space-y-3">
@@ -996,6 +1103,31 @@ const AddGroupExpense: React.FC<{ id: string; go: (s: Screen) => void }> = ({
             <div className="text-xs text-rose-700 mt-1">{preview.error}</div>
           )}
         </Card>
+        {retry && (
+          <div className="text-xs text-rose-700 bg-rose-50 rounded-xl p-2.5">
+            The server refused this expense: {retry.error}
+          </div>
+        )}
+        {!draft && repeat === "once" && (
+          <label className="flex items-center gap-2 text-sm font-semibold text-indigo-700 cursor-pointer">
+            <Camera className="w-4 h-4" />
+            {photo ? "Bill photo attached (tap to change)" : "Attach bill photo (all members can see it)"}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => pickPhoto(e.target.files?.[0])}
+            />
+          </label>
+        )}
+        {photo && !draft && repeat === "once" && (
+          <div className="flex items-center gap-2">
+            <img src={photo} alt="Attached bill" className="w-16 h-16 object-cover rounded-lg" />
+            <button onClick={() => setPhoto(undefined)} className="text-xs text-rose-700 cursor-pointer">
+              Remove photo
+            </button>
+          </div>
+        )}
         {saveError && <div className="text-xs text-rose-700">{saveError}</div>}
         <button className={btnPrimary} disabled={!canSave} onClick={() => void save()}>
           {repeat !== "once" ? "Save repeating expense" : "Save"}

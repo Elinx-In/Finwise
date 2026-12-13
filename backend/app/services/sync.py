@@ -111,14 +111,16 @@ def apply_change(db: Session, user_id: UUID, entity_name: str, record_id: str, u
     params = {"id": record_id, "uid": user_id, "ts": updated_at}
 
     if deleted:
-        owner = db.execute(text(f"SELECT user_id FROM {entity.table} WHERE id = :id"), params).scalar()
-        if owner is None:
+        row = db.execute(text(f"SELECT user_id, group_id FROM {entity.table} WHERE id = :id"), params).first()
+        if row is None:
             return "applied", None  # never reached the server, nothing to delete
-        if owner != user_id:
+        if row.user_id != user_id:
             return "rejected", "not owner"
+        if row.group_id is not None:
+            return "rejected", "group records are changed through the groups API"
         done = db.execute(
             text(f"UPDATE {entity.table} SET deleted = true, updated_at = :ts "
-                 f"WHERE id = :id AND user_id = :uid AND updated_at <= :ts RETURNING id"),
+                 f"WHERE id = :id AND user_id = :uid AND group_id IS NULL AND updated_at <= :ts RETURNING id"),
             params,
         ).first()
         return ("applied", None) if done else ("stale", None)
@@ -135,7 +137,8 @@ def apply_change(db: Session, user_id: UUID, entity_name: str, record_id: str, u
         INSERT INTO {entity.table} (id, user_id, updated_at, deleted, {", ".join(names)})
         VALUES (:id, :uid, :ts, false, {placeholders})
         ON CONFLICT (id) DO UPDATE SET {updates}, updated_at = EXCLUDED.updated_at, deleted = false
-         WHERE {entity.table}.user_id = EXCLUDED.user_id AND {entity.table}.updated_at <= EXCLUDED.updated_at
+         WHERE {entity.table}.user_id = EXCLUDED.user_id AND {entity.table}.group_id IS NULL
+           AND {entity.table}.updated_at <= EXCLUDED.updated_at
         RETURNING id
     """
     try:
@@ -146,8 +149,12 @@ def apply_change(db: Session, user_id: UUID, entity_name: str, record_id: str, u
         return "rejected", getattr(reason, "message_primary", None) or "database rejected the record"
     if done:
         return "applied", None
-    owner = db.execute(text(f"SELECT user_id FROM {entity.table} WHERE id = :id"), params).scalar()
-    return ("rejected", "not owner") if owner != user_id else ("stale", None)
+    row = db.execute(text(f"SELECT user_id, group_id FROM {entity.table} WHERE id = :id"), params).first()
+    if row.user_id != user_id:
+        return "rejected", "not owner"
+    if row.group_id is not None:
+        return "rejected", "group records are changed through the groups API"
+    return "stale", None
 
 
 def _to_api(value: Any) -> Any:

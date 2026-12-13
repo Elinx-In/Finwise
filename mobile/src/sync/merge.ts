@@ -21,9 +21,6 @@ const LOCAL_ONLY: Record<SyncEntity, string[]> = {
   budget: [],
 };
 
-const stripNulls = (data: Record<string, unknown>) =>
-  Object.fromEntries(Object.entries(data).filter(([, v]) => v !== null && v !== undefined));
-
 /** Local record → change for the outbox. */
 export function toChange(entity: SyncEntity, record: Identified, fallbackCurrency: string): OutboxChange {
   const data: Record<string, unknown> = { ...record };
@@ -71,9 +68,15 @@ export function applyRemote<T extends Identified>(
       byId.delete(c.id);
       continue;
     }
-    const local = byId.get(c.id);
-    const keep = local ? Object.fromEntries(LOCAL_ONLY[entity].map((k) => [k, (local as Record<string, unknown>)[k]])) : {};
-    byId.set(c.id, { ...(local || {}), ...stripNulls(c.data), ...stripNulls(keep), id: c.id } as unknown as T);
+    const local = byId.get(c.id) as Record<string, unknown> | undefined;
+    const merged: Record<string, unknown> = { ...(local || {}) };
+    for (const [k, v] of Object.entries(c.data)) {
+      if (LOCAL_ONLY[entity].includes(k)) continue;
+      // null from the server means the field was cleared on another device
+      if (v === null || v === undefined) delete merged[k];
+      else merged[k] = v;
+    }
+    byId.set(c.id, { ...merged, id: c.id } as unknown as T);
   }
   const merged = Array.from(byId.values());
   if (entity === "expense") {

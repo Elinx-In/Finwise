@@ -27,6 +27,11 @@ export const COUNTRIES: CountryOption[] = [
 ];
 
 /** Best guess from the phone's locale (e.g. "en-IN" → IN), falling back to India. */
+/** Currencies the server knows (db/migrations/V002__reference_data.sql). */
+export const SERVER_CURRENCIES = new Set([
+  "INR", "USD", "EUR", "GBP", "AED", "SGD", "AUD", "CAD", "JPY", "CHF", "CNY", "SAR", "MYR", "LKR", "BRL", "MXN",
+]);
+
 export const guessCountry = (): CountryOption => {
   try {
     const region = new Intl.Locale(navigator.language).maximize().region;

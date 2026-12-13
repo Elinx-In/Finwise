@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Wallet, Mail, Globe, Coins, User, ArrowRight } from "lucide-react";
 import { useExpenses } from "../context/ExpenseContext";
-import { COUNTRIES, guessCountry } from "../data/countries";
+import { COUNTRIES, SERVER_CURRENCIES, guessCountry } from "../data/countries";
 import { pickGoogleAccountEmail } from "../lib/accountPicker";
 import { isNative } from "../lib/platform";
 import { useSync } from "../sync/SyncContext";
@@ -112,7 +112,7 @@ export const OnboardingView: React.FC = () => {
               <Coins className="w-3.5 h-3.5 text-indigo-600" /> Currency
             </label>
             <select id="onb-currency" value={currency} onChange={(e) => setCurrency(e.target.value)} className={inputClass}>
-              {settings.supportedCurrencies.map((c) => (
+              {settings.supportedCurrencies.filter((c) => SERVER_CURRENCIES.has(c.code)).map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.code} ({c.symbol})
                 </option>

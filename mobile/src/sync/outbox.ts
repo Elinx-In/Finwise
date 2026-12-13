@@ -48,11 +48,15 @@ export const outbox = {
   /** Removes sent changes, unless the record was changed again while the request was in flight. */
   confirm(sent: OutboxChange[]) {
     const box = read();
+    let removed = false;
     for (const c of sent) {
       const k = keyOf(c.entity, c.id);
-      if (box[k] && box[k].updatedAt === c.updatedAt && box[k].deleted === c.deleted) delete box[k];
+      if (box[k] && box[k].updatedAt === c.updatedAt && box[k].deleted === c.deleted) {
+        delete box[k];
+        removed = true;
+      }
     }
-    write(box);
+    if (removed) write(box);
   },
   subscribe(listener: Listener): () => void {
     listeners.add(listener);

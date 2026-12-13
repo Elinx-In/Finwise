@@ -58,6 +58,13 @@ describe("applyRemote", () => {
     expect(out[1]).not.toHaveProperty("notes");
   });
 
+  it("clears a field the server sent as null", () => {
+    const out = applyRemote([exp("a", { notes: "old note", merchant: "Cafe" })], "expense",
+      [remote("a", { ...exp("a"), notes: null, merchant: null })], () => false);
+    expect(out[0]).not.toHaveProperty("notes");
+    expect(out[0]).not.toHaveProperty("merchant");
+  });
+
   it("does not overwrite a record that has an unsent local edit", () => {
     const local = [exp("a", { amount: 5 })];
     const out = applyRemote(local, "expense", [remote("a", { ...exp("a"), amount: 99 })], () => true);

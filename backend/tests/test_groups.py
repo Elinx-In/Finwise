@@ -158,3 +158,8 @@ def test_group_bill_photo_is_visible_to_members(client, register):
     bad = client.put("/api/v1/expenses/gexp-photo-1/photo", headers=owner, json={"image": "data:text/html;base64,AA=="})
     assert bad.status_code == 415
 
+
+def test_receipt_path_ignores_unsafe_ids():
+    from app.routers.receipts import _receipt_path
+    assert _receipt_path("../../etc/passwd") is None
+

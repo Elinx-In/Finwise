@@ -28,6 +28,8 @@ def _can_access(db: Session, expense_id: str, user: CurrentUser) -> bool:
 
 
 def _receipt_path(expense_id: str) -> Path | None:
+    if not expense_id.replace("-", "").replace("_", "").isalnum():
+        return None  # never build a path from ids like "../x"
     folder = get_settings().receipts_dir
     for ext in ALLOWED_TYPES.values():
         p = folder / f"{expense_id}{ext}"

@@ -1,0 +1,5 @@
+# Publishes PostgreSQL on 127.0.0.1:${FINWISE_DB_PORT:-5432} for backend tests and psql.
+services:
+  db:
+    ports:
+      - "127.0.0.1:${FINWISE_DB_PORT:-5432}:5432"

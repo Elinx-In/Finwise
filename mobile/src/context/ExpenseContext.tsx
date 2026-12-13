@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   Expense,
   Subscription,
@@ -9,14 +9,11 @@ import {
   GlobalTimeFilterState,
   TimeFilterMeta,
 } from "../types";
-import {
-  INITIAL_EXPENSES,
-  INITIAL_SUBSCRIPTIONS,
-  INITIAL_BUDGETS,
-  CATEGORIES,
-} from "../data/initialData";
+import { CATEGORIES } from "../data/initialData";
 import { DEFAULT_APP_SETTINGS, DEFAULT_CURRENCIES } from "../data/defaultSettings";
 import { storage } from "../lib/storage";
+import { outbox } from "../sync/outbox";
+import { applyRemote, diffForOutbox, RemoteChange, toChange } from "../sync/merge";
 
 interface BudgetAlertInfo {
   category: CategoryType | "TOTAL";
@@ -95,7 +92,10 @@ interface ExpenseContextType {
   exportDataJSON: () => void;
   importDataJSON: (jsonString: string) => boolean;
   exportExpensesCSV: () => void;
-  resetToSampleData: () => void;
+  /** Sync: apply records pulled from the server without queueing them for upload again. */
+  applyRemoteChanges: (changes: RemoteChange[]) => void;
+  /** Sync: queue every local record for upload (first sign-in on this phone). */
+  queueAllForSync: () => void;
 }
 
 const ExpenseContext = createContext<ExpenseContextType | undefined>(undefined);
@@ -112,15 +112,15 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
   });
 
   const [expenses, setExpenses] = useState<Expense[]>(() => {
-    return storage.getJSON(STORAGE_KEY_EXPENSES, INITIAL_EXPENSES);
+    return storage.getJSON(STORAGE_KEY_EXPENSES, []);
   });
 
   const [subscriptions, setSubscriptions] = useState<Subscription[]>(() => {
-    return storage.getJSON(STORAGE_KEY_SUBS, INITIAL_SUBSCRIPTIONS);
+    return storage.getJSON(STORAGE_KEY_SUBS, []);
   });
 
   const [budgets, setBudgets] = useState<BudgetLimit[]>(() => {
-    return storage.getJSON(STORAGE_KEY_BUDGETS, INITIAL_BUDGETS);
+    return storage.getJSON(STORAGE_KEY_BUDGETS, []);
   });
 
   const [customTags, setCustomTags] = useState<string[]>(() => {
@@ -161,6 +161,44 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => {
     storage.setJSON(STORAGE_KEY_TAGS, customTags);
   }, [customTags]);
+
+  // Offline outbox: every local add/edit/delete is queued here and uploaded by SyncProvider when online.
+  const syncedSnapshot = useRef({ expenses, subscriptions, budgets });
+  const appliedFromServer = useRef(new Set<string>());
+  useEffect(() => {
+    const prev = syncedSnapshot.current;
+    const currency = settings.defaultCurrency || "INR";
+    const changes = [
+      ...diffForOutbox("expense", prev.expenses, expenses, currency),
+      ...diffForOutbox("subscription", prev.subscriptions, subscriptions, currency),
+      ...diffForOutbox("budget", prev.budgets, budgets, currency),
+    ].filter((c) => !appliedFromServer.current.has(`${c.entity}:${c.id}`));
+    outbox.queue(changes);
+    appliedFromServer.current.clear();
+    syncedSnapshot.current = { expenses, subscriptions, budgets };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expenses, subscriptions, budgets]);
+
+  const applyRemoteChanges = useCallback((changes: RemoteChange[]) => {
+    if (changes.length === 0) return;
+    const pending = (entity: RemoteChange["entity"], id: string) => outbox.has(entity, id);
+    changes.forEach((c) => {
+      if (!pending(c.entity, c.id)) appliedFromServer.current.add(`${c.entity}:${c.id}`);
+    });
+    setExpenses((prev) => applyRemote(prev, "expense", changes, pending));
+    setSubscriptions((prev) => applyRemote(prev, "subscription", changes, pending));
+    setBudgets((prev) => applyRemote(prev, "budget", changes, pending));
+  }, []);
+
+  const queueAllForSync = useCallback(() => {
+    const { expenses: e, subscriptions: s, budgets: b } = syncedSnapshot.current;
+    const currency = settings.defaultCurrency || "INR";
+    outbox.queue([
+      ...e.map((r) => toChange("expense", r, currency)),
+      ...s.map((r) => toChange("subscription", r, currency)),
+      ...b.map((r) => toChange("budget", r, currency)),
+    ]);
+  }, [settings.defaultCurrency]);
 
   // Active Currency helper
   const activeCurrency = useMemo(() => {
@@ -744,26 +782,6 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     link.remove();
   };
 
-  const resetToSampleData = () => {
-    setExpenses(INITIAL_EXPENSES);
-    setSubscriptions(INITIAL_SUBSCRIPTIONS);
-    setBudgets(INITIAL_BUDGETS);
-    setSettings(DEFAULT_APP_SETTINGS);
-    setCustomTags([
-      "essentials",
-      "dining-out",
-      "groceries",
-      "work-expense",
-      "weekend",
-      "coffee",
-      "recurring",
-      "wellness",
-      "fitness",
-      "streaming",
-      "utilities",
-      "tax-deductible",
-    ]);
-  };
 
   return (
     <ExpenseContext.Provider
@@ -815,7 +833,8 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
         exportDataJSON,
         importDataJSON,
         exportExpensesCSV,
-        resetToSampleData,
+        applyRemoteChanges,
+        queueAllForSync,
       }}
     >
       {children}

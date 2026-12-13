@@ -1,10 +1,16 @@
 import React, { useState, useEffect, useRef } from "react";
 import { App as CapApp } from "@capacitor/app";
 import { ExpenseProvider } from "./context/ExpenseContext";
+import { SyncProvider, useSync } from "./sync/SyncContext";
+import { OnboardingView } from "./components/OnboardingView";
 import { Navbar, NavTab } from "./components/Navbar";
 import { DashboardView } from "./components/DashboardView";
 import { ExpensesView } from "./components/ExpensesView";
 import { SubscriptionsView } from "./components/SubscriptionsView";
+import { GroupsView } from "./components/GroupsView";
+import { GroupsProvider } from "./groups/GroupsContext";
+import { SmsProvider } from "./sms/SmsContext";
+import { SmsInboxView } from "./components/SmsInboxView";
 import { BudgetsView } from "./components/BudgetsView";
 import { AdminSettingsView } from "./components/AdminSettingsView";
 import { CameraScannerModal } from "./components/CameraScannerModal";
@@ -12,6 +18,11 @@ import { ExpenseModal } from "./components/ExpenseModal";
 import { ReceiptViewerModal } from "./components/ReceiptViewerModal";
 import { AndroidBottomNav } from "./components/AndroidBottomNav";
 import { Expense } from "./types";
+
+function AppGate() {
+  const { profile } = useSync();
+  return profile ? <MainApp /> : <OnboardingView />;
+}
 
 function MainApp() {
   const [activeTab, setActiveTab] = useState<NavTab>("dashboard");
@@ -177,6 +188,10 @@ function MainApp() {
           />
         )}
 
+        {activeTab === "groups" && <GroupsView />}
+
+        {activeTab === "sms" && <SmsInboxView onEditExpense={handleOpenEditExpense} />}
+
         {activeTab === "subscriptions" && <SubscriptionsView />}
 
         {activeTab === "budgets" && <BudgetsView />}
@@ -218,7 +233,13 @@ function MainApp() {
 export default function App() {
   return (
     <ExpenseProvider>
-      <MainApp />
+      <SyncProvider>
+        <GroupsProvider>
+          <SmsProvider>
+            <AppGate />
+          </SmsProvider>
+        </GroupsProvider>
+      </SyncProvider>
     </ExpenseProvider>
   );
 }

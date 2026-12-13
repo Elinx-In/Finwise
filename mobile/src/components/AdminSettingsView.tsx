@@ -8,15 +8,14 @@ import {
   Plus,
   Trash2,
   Check,
-  RotateCcw,
   HardDriveDownload,
   Upload,
-  AlertCircle,
   FileSpreadsheet,
 } from "lucide-react";
 import { useExpenses } from "../context/ExpenseContext";
 import { CurrencyConfig } from "../types";
 import { ConfirmModal } from "./ConfirmModal";
+import { AccountSyncCard } from "./AccountSyncCard";
 
 export const AdminSettingsView: React.FC = () => {
   const {
@@ -26,7 +25,6 @@ export const AdminSettingsView: React.FC = () => {
     exportDataJSON,
     importDataJSON,
     exportExpensesCSV,
-    resetToSampleData,
     expenses,
     subscriptions,
     budgets,
@@ -203,6 +201,8 @@ export const AdminSettingsView: React.FC = () => {
         )}
       </div>
 
+      <AccountSyncCard />
+
       {/* Tabs Navigation */}
       <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-white border border-slate-200 text-xs font-semibold overflow-x-auto shadow-2xs">
         <button
@@ -372,35 +372,6 @@ export const AdminSettingsView: React.FC = () => {
             </div>
           </div>
 
-          {/* Reset Section */}
-          <div className="bg-white p-6 rounded-2xl border border-red-200 shadow-xs space-y-3 text-xs">
-            <div className="flex items-center gap-2 text-rose-600 font-bold text-sm">
-              <AlertCircle className="w-4 h-4" />
-              <span>Reset Data to Sample Baseline</span>
-            </div>
-            <p className="text-slate-600">
-              Restore initial sample expenses and default settings if you wish to reset your local data.
-            </p>
-            <button
-              onClick={() => {
-                setConfirmDialog({
-                  isOpen: true,
-                  title: "Reset to Sample Data",
-                  message: "Are you sure you want to reset your local data to sample expenses? Any custom expenses logged will be replaced.",
-                  confirmLabel: "Reset to Sample Data",
-                  onConfirm: () => {
-                    resetToSampleData();
-                    showFeedback("Reset application data to sample baseline!");
-                    setConfirmDialog(null);
-                  },
-                });
-              }}
-              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Reset Data to Sample Baseline</span>
-            </button>
-          </div>
         </div>
       )}
 

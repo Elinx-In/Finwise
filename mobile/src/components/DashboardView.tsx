@@ -15,6 +15,7 @@ import {
   ExternalLink,
   Plus,
   Camera,
+  Users,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -28,6 +29,7 @@ import {
   Cell,
   CartesianGrid,
 } from "recharts";
+import { useGroups, myTotals } from "../groups/GroupsContext";
 import { useExpenses } from "../context/ExpenseContext";
 import { NavTab } from "./Navbar";
 import { CategoryType } from "../types";
@@ -608,60 +610,99 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       .sort((a, b) => b.amount - a.amount);
   }, [filteredExpenses, periodTotal]);
 
+  const { details: groupDetails, myUserId } = useGroups();
+  const groupLines = Object.entries(myTotals(groupDetails, myUserId)).filter(
+    ([, v]) => Math.abs(v) >= 0.01,
+  );
+
   return (
-    <div className="space-y-6 pb-28 animate-in fade-in duration-300">
-      {/* Android Material 3 Page Header Banner Card */}
+    <div className="space-y-4 pb-28 animate-in fade-in duration-300">
+      {/* Home summary card */}
       <div
         id="android-dashboard-page-header"
-        className="p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-gradient-to-br from-slate-900 via-slate-850 to-indigo-950 text-white shadow-xl border border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-5"
+        className="p-4 sm:p-6 rounded-3xl bg-gradient-to-br from-indigo-600 to-indigo-800 text-white shadow-lg shadow-indigo-600/20"
       >
-        <div className="space-y-2 min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 truncate">
-              {timeFilterMeta.periodLabel}
-            </span>
-            <span className="px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold text-slate-300 bg-white/10 border border-white/10 shrink-0">
-              {filteredExpenses.length} Transactions
-            </span>
-          </div>
-
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-2xl font-extrabold text-white tracking-tight">
-              Personal Finance Overview
-            </h1>
-            <p className="text-xs text-slate-300 break-words leading-relaxed">
-              Tracking personal expenses, budgets, and subscriptions 100% offline.
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-indigo-100">
+            Spent · {timeFilterMeta.periodLabel}
+          </span>
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/15">
+            {filteredExpenses.length} transactions
+          </span>
         </div>
-
-        {/* Quick Action Buttons */}
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 scrollbar-none max-w-full">
+        <div className="text-3xl font-extrabold tracking-tight mt-1">
+          {formatCurrency(periodTotal)}
+        </div>
+        {scaledBudgetLimit > 0 ? (
+          <>
+            <div className="h-2 rounded-full bg-white/20 mt-3 overflow-hidden">
+              <div
+                className={`h-full rounded-full ${budgetPct > 100 ? "bg-rose-400" : budgetPct >= 80 ? "bg-amber-300" : "bg-emerald-300"}`}
+                style={{ width: `${Math.min(100, budgetPct)}%` }}
+              />
+            </div>
+            <div className="text-[11px] text-indigo-100 mt-1.5">
+              {Math.round(budgetPct)}% of {formatCurrency(scaledBudgetLimit)}{" "}
+              budget ·{" "}
+              {budgetHeadroom >= 0
+                ? `${formatCurrency(budgetHeadroom)} left`
+                : `${formatCurrency(-budgetHeadroom)} over`}
+            </div>
+          </>
+        ) : (
+          <button
+            onClick={() => setActiveTab("budgets")}
+            className="text-[11px] text-indigo-100 underline mt-2 cursor-pointer"
+          >
+            Set a monthly budget
+          </button>
+        )}
+        <div className="flex gap-2 mt-4">
           <button
             onClick={onOpenAddExpense}
-            className="flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-[11px] sm:text-xs font-bold shadow-md shadow-indigo-600/30 transition-all cursor-pointer shrink-0"
+            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white text-indigo-700 text-xs font-bold cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            <span>Add Expense</span>
+            <Plus className="w-4 h-4" /> Add expense
           </button>
-
           <button
             onClick={onOpenScanner}
-            className="flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl bg-white/10 hover:bg-white/20 active:bg-white/30 text-white text-[11px] sm:text-xs font-bold border border-white/20 transition-all cursor-pointer shrink-0"
+            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
           >
-            <Camera className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-300" />
-            <span>Attach Receipt</span>
+            <Camera className="w-4 h-4" /> Scan bill
           </button>
-
           <button
-            onClick={() => setActiveTab("expenses")}
-            className="flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl bg-white/10 hover:bg-white/20 active:bg-white/30 text-white text-[11px] sm:text-xs font-bold border border-white/20 transition-all cursor-pointer shrink-0"
+            onClick={() => setActiveTab("groups")}
+            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
           >
-            <Receipt className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-300" />
-            <span>View Ledger</span>
+            <Users className="w-4 h-4" /> Groups
           </button>
         </div>
       </div>
+
+      {groupLines.length > 0 && (
+        <button
+          onClick={() => setActiveTab("groups")}
+          className="w-full flex items-center justify-between bg-white border border-slate-200 rounded-2xl px-4 py-3 text-left cursor-pointer"
+        >
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Groups
+            </div>
+            <div className="flex flex-wrap gap-x-3 text-sm font-bold">
+              {groupLines.map(([cur, v]) => (
+                <span
+                  key={cur}
+                  className={v > 0 ? "text-emerald-700" : "text-rose-700"}
+                >
+                  {v > 0 ? "You are owed" : "You owe"}{" "}
+                  {formatCurrency(Math.abs(v), cur)}
+                </span>
+              ))}
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </button>
+      )}
 
       {/* Critical Budget Alert Banners */}
       {activeBudgetWarningsCount > 0 && (

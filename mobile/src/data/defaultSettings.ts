@@ -14,6 +14,9 @@ export const DEFAULT_CURRENCIES: CurrencyConfig[] = [
   { code: "AED", symbol: "AED", name: "UAE Dirham", exchangeRateToUSD: 0.27 },
   { code: "BRL", symbol: "R$", name: "Brazilian Real", exchangeRateToUSD: 0.18 },
   { code: "MXN", symbol: "Mex$", name: "Mexican Peso", exchangeRateToUSD: 0.058 },
+  { code: "SAR", symbol: "SAR", name: "Saudi Riyal", exchangeRateToUSD: 0.27 },
+  { code: "MYR", symbol: "RM", name: "Malaysian Ringgit", exchangeRateToUSD: 0.22 },
+  { code: "LKR", symbol: "Rs", name: "Sri Lankan Rupee", exchangeRateToUSD: 0.0033 },
 ];
 
 export const DEFAULT_LANGUAGES = [

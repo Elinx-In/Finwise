@@ -1,0 +1,52 @@
+# Local stack: PostgreSQL + FastAPI on http://localhost:8000.
+# The migrate service applies new files in db/migrations on every start (see db/migrate.sh).
+# To start again from an empty database: docker compose down -v
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: finwise
+      POSTGRES_PASSWORD: finwise
+      POSTGRES_DB: finwise
+    # Not published on the host: the API reaches it over the compose network.
+    # For local backend development: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finwise -d finwise"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: db
+      PGUSER: finwise
+      PGPASSWORD: finwise
+      PGDATABASE: finwise
+    volumes:
+      - ./db:/db:ro
+    entrypoint: ["sh", "/db/migrate.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://finwise:finwise@db:5432/finwise
+      RECEIPTS_DIR: /srv/data/receipts
+    ports:
+      - "8000:8000"
+    volumes:
+      - receipts:/srv/data/receipts
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  receipts:

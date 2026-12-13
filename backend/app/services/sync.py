@@ -208,3 +208,23 @@ def pull_changes(db: Session, user_id: UUID, cursor: int, page_size: int) -> tup
     next_cursor = min(truncated_at) if has_more else max_seen
     changes.sort(key=lambda c: c["version"])
     return changes, next_cursor, has_more
+
+
+def current_records(db: Session, user_id: UUID, refs: list[tuple[str, str]]) -> list[dict]:
+    """Server copies of records whose pushed change lost to a newer edit, so the phone converges."""
+    out: list[dict] = []
+    for name, record_id in refs:
+        entity = ENTITIES[name]
+        r = db.execute(
+            text(f"SELECT * FROM {entity.table} WHERE id = :id AND user_id = :uid AND group_id IS NULL"),
+            {"id": record_id, "uid": user_id},
+        ).mappings().first()
+        if r:
+            out.append({
+                "entity": name,
+                "id": r["id"],
+                "deleted": r["deleted"],
+                "version": r["version"],
+                "data": None if r["deleted"] else _row_to_api(entity, dict(r)),
+            })
+    return out

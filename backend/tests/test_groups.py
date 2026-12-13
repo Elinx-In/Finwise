@@ -67,3 +67,14 @@ def test_receipt_upload_and_access(client, register):
     assert client.put("/api/v1/expenses/exp-receipt-1/receipt", headers=h, files=files).status_code == 204
     assert client.get("/api/v1/expenses/exp-receipt-1/receipt", headers=h).content.startswith(b"\xff\xd8")
     assert client.get("/api/v1/expenses/exp-receipt-1/receipt", headers=other).status_code == 404
+
+
+def test_group_expense_id_from_elsewhere_is_rejected(client, register):
+    headers, _ = register(email="id.reuse@example.com")
+    client.post("/api/v1/sync", headers=headers, json={"changes": [{
+        "entity": "expense", "id": "exp-private-1", "updatedAt": "2026-12-13T10:00:00Z", "deleted": False,
+        "data": {"title": "Private", "amount": 10, "currency": "INR", "date": "2026-12-13", "category": "Other"}}]})
+    gid = client.post("/api/v1/groups", headers=headers, json={"name": "G", "kind": "friends"}).json()["id"]
+    r = client.post(f"/api/v1/groups/{gid}/expenses", headers=headers, json={
+        "id": "exp-private-1", "title": "x", "amount": 1, "date": "2026-12-13"})
+    assert r.status_code == 409

@@ -100,3 +100,26 @@ def test_pull_pages(client, register, monkeypatch):
         seen |= {c["id"] for c in r["changes"]}
         cursor, more = r["cursor"], r["hasMore"]
     assert seen == {c["id"] for c in changes}
+
+
+def test_stale_push_returns_server_copy_even_below_cursor(client, register):
+    headers, _ = register()
+    newer = expense(updated="2026-12-13T12:00:00Z", amount=300)
+    first = client.post("/api/v1/sync", headers=headers, json={"changes": [newer]}).json()
+    older = expense(newer["id"], updated="2026-12-01T00:00:00Z", amount=99)
+    r = client.post("/api/v1/sync", headers=headers, json={"cursor": first["cursor"], "changes": [older]}).json()
+    assert r["results"][0]["status"] == "stale"
+    assert [c["data"]["amount"] for c in r["changes"]] == [300]
+
+
+def test_personal_sync_cannot_touch_group_expense(client, register):
+    headers, _ = register(email="grp.owner@example.com")
+    gid = client.post("/api/v1/groups", headers=headers, json={"name": "Trip", "kind": "friends"}).json()["id"]
+    client.post(f"/api/v1/groups/{gid}/expenses", headers=headers, json={
+        "id": "gexp-trip-1", "title": "Taxi", "amount": 900, "date": "2026-12-05"})
+    edit = expense("gexp-trip-1", updated="2027-01-01T00:00:00Z", amount=1)
+    delete = {"entity": "expense", "id": "gexp-trip-1", "updatedAt": "2027-01-01T00:00:00Z", "deleted": True}
+    r = client.post("/api/v1/sync", headers=headers, json={"changes": [edit, delete]}).json()
+    assert [x["status"] for x in r["results"]] == ["rejected", "rejected"]
+    g = client.get(f"/api/v1/groups/{gid}/expenses", headers=headers).json()
+    assert [e["amount"] for e in (g["expenses"] if isinstance(g, dict) else g)] == [900]

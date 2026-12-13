@@ -6,12 +6,6 @@ Set-Location (Resolve-Path "$PSScriptRoot\..\..")
 docker info *> $null
 if ($LASTEXITCODE -ne 0) { throw "Docker Desktop is not running. Start it and try again." }
 
-# A PostgreSQL installed on Windows usually holds 5432; publish the container's database on 5433 instead.
-if (-not $env:FINWISE_DB_PORT -and (Get-NetTCPConnection -LocalPort 5432 -State Listen -ErrorAction SilentlyContinue)) {
-    $env:FINWISE_DB_PORT = "5433"
-    Write-Host "Port 5432 is in use; the FinWise database is published on 127.0.0.1:5433"
-}
-
 docker compose up -d --build
 if ($LASTEXITCODE -ne 0) { throw "docker compose failed" }
 

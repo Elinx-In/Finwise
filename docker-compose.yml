@@ -8,8 +8,8 @@ services:
       POSTGRES_USER: finwise
       POSTGRES_PASSWORD: finwise
       POSTGRES_DB: finwise
-    ports:
-      - "127.0.0.1:${FINWISE_DB_PORT:-5432}:5432"
+    # Not published on the host: the API reaches it over the compose network.
+    # For local backend development: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/migrations:/docker-entrypoint-initdb.d:ro

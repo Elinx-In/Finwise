@@ -832,7 +832,7 @@ const AddGroupExpense: React.FC<{ id: string; go: (s: Screen) => void }> = ({
               inputMode="decimal"
               value={amount}
               onChange={(e) =>
-                setAmount(e.target.value.replace(/[^0-9.]/g, ""))
+                setAmount(e.target.value.replace(",", ".").replace(/[^0-9.]/g, ""))
               }
               placeholder="0.00"
             />
@@ -971,7 +971,7 @@ const AddGroupExpense: React.FC<{ id: string; go: (s: Screen) => void }> = ({
                       onChange={(e) =>
                         setValues((v) => ({
                           ...v,
-                          [m.userId]: e.target.value.replace(/[^0-9.]/g, ""),
+                          [m.userId]: e.target.value.replace(",", ".").replace(/[^0-9.]/g, ""),
                         }))
                       }
                       placeholder={
@@ -1153,7 +1153,7 @@ const SettleUp: React.FC<{
               inputMode="decimal"
               value={amount}
               onChange={(e) =>
-                setAmount(e.target.value.replace(/[^0-9.]/g, ""))
+                setAmount(e.target.value.replace(",", ".").replace(/[^0-9.]/g, ""))
               }
             />
           </div>
@@ -1279,7 +1279,7 @@ const GroupBudgetEditor: React.FC<{ id: string; go: (s: Screen) => void }> = ({ 
               value={caps[c] || ""}
               placeholder="–"
               aria-label={`Cap for ${c === "TOTAL" ? "Overall" : c}`}
-              onChange={(e) => setCaps((v) => ({ ...v, [c]: e.target.value.replace(/[^0-9.]/g, "") }))}
+              onChange={(e) => setCaps((v) => ({ ...v, [c]: e.target.value.replace(",", ".").replace(/[^0-9.]/g, "") }))}
             />
           </div>
         ))}

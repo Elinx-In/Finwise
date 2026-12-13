@@ -2,12 +2,22 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "API address to build into the APK (e.g. https://xxxx.ngrok-free.app). Empty = repository variable VITE_API_BASE_URL."
+        required: false
   push:
     branches: [main]
+    paths: ["mobile/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["mobile/**", ".github/workflows/android.yml"]
 
 jobs:
   apk:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
     env:
       KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
     steps:
@@ -17,6 +27,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: mobile/package-lock.json
 
       - uses: actions/setup-java@v4
         with:
@@ -34,7 +45,7 @@ jobs:
         run: npm run build:native
         env:
           VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.VITE_GOOGLE_WEB_CLIENT_ID }}
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_API_BASE_URL: ${{ inputs.api_base_url || vars.VITE_API_BASE_URL }}
 
       - run: npx cap sync android
 
@@ -43,7 +54,7 @@ jobs:
         run: echo "$KEYSTORE_B64" | base64 -d > android/release.jks
 
       - name: Assemble APK
-        working-directory: android
+        working-directory: mobile/android
         run: |
           chmod +x gradlew
           if [ -f release.jks ]; then ./gradlew assembleRelease; else ./gradlew assembleDebug; fi
@@ -56,4 +67,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: finwise-apk
-          path: android/app/build/outputs/apk/**/*.apk
+          path: mobile/android/app/build/outputs/apk/**/*.apk

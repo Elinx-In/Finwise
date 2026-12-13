@@ -2,6 +2,7 @@ import React from "react";
 import { Wallet, Camera, Plus, Settings } from "lucide-react";
 import { useExpenses } from "../context/ExpenseContext";
 import { HeaderDateFilter } from "./HeaderDateFilter";
+import { SyncStatusChip } from "./SyncStatusChip";
 
 export type NavTab = "dashboard" | "expenses" | "subscriptions" | "budgets" | "admin-settings";
 
@@ -77,6 +78,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               <Plus className="w-4 h-4 stroke-[2.5]" />
               <span className="hidden sm:inline">Add Expense</span>
             </button>
+
+            <SyncStatusChip onClick={() => setActiveTab("admin-settings")} />
 
             {/* Settings Tab Button */}
             <button

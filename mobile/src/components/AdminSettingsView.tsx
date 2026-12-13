@@ -17,6 +17,7 @@ import {
 import { useExpenses } from "../context/ExpenseContext";
 import { CurrencyConfig } from "../types";
 import { ConfirmModal } from "./ConfirmModal";
+import { AccountSyncCard } from "./AccountSyncCard";
 
 export const AdminSettingsView: React.FC = () => {
   const {
@@ -202,6 +203,8 @@ export const AdminSettingsView: React.FC = () => {
           </div>
         )}
       </div>
+
+      <AccountSyncCard />
 
       {/* Tabs Navigation */}
       <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-white border border-slate-200 text-xs font-semibold overflow-x-auto shadow-2xs">

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { App as CapApp } from "@capacitor/app";
 import { ExpenseProvider } from "./context/ExpenseContext";
+import { SyncProvider, useSync } from "./sync/SyncContext";
+import { OnboardingView } from "./components/OnboardingView";
 import { Navbar, NavTab } from "./components/Navbar";
 import { DashboardView } from "./components/DashboardView";
 import { ExpensesView } from "./components/ExpensesView";
@@ -12,6 +14,11 @@ import { ExpenseModal } from "./components/ExpenseModal";
 import { ReceiptViewerModal } from "./components/ReceiptViewerModal";
 import { AndroidBottomNav } from "./components/AndroidBottomNav";
 import { Expense } from "./types";
+
+function AppGate() {
+  const { profile } = useSync();
+  return profile ? <MainApp /> : <OnboardingView />;
+}
 
 function MainApp() {
   const [activeTab, setActiveTab] = useState<NavTab>("dashboard");
@@ -218,7 +225,9 @@ function MainApp() {
 export default function App() {
   return (
     <ExpenseProvider>
-      <MainApp />
+      <SyncProvider>
+        <AppGate />
+      </SyncProvider>
     </ExpenseProvider>
   );
 }

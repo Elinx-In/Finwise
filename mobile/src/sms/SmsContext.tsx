@@ -64,12 +64,12 @@ const FIRST_SCAN_DAYS = 30;
 
 const SmsContext = createContext<SmsContextType | undefined>(undefined);
 
-const advance = (sub: Subscription): string => {
+const advance = (sub: Subscription, by = 1): string => {
   const d = new Date(sub.nextRenewalDate + "T00:00:00");
-  if (sub.billingCycle === "weekly") d.setDate(d.getDate() + 7);
-  else if (sub.billingCycle === "quarterly") d.setMonth(d.getMonth() + 3);
-  else if (sub.billingCycle === "yearly") d.setFullYear(d.getFullYear() + 1);
-  else d.setMonth(d.getMonth() + 1);
+  if (sub.billingCycle === "weekly") d.setDate(d.getDate() + 7 * by);
+  else if (sub.billingCycle === "quarterly") d.setMonth(d.getMonth() + 3 * by);
+  else if (sub.billingCycle === "yearly") d.setFullYear(d.getFullYear() + by);
+  else d.setMonth(d.getMonth() + by);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
@@ -105,7 +105,6 @@ export const SmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .catch(() => setPermission("unavailable"));
   }, []);
 
-  const currency = profile?.currency || appSettings.defaultCurrency || "INR";
   const paymentMethod = paymentMethodsList.find((m) => /upi/i.test(m)) || paymentMethodsList.find((m) => /bank|debit/i.test(m)) || paymentMethodsList[0] || "UPI";
 
   const toExpense = useCallback(
@@ -113,6 +112,8 @@ export const SmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const t = d.txn;
       const category = sub?.category || (t.category && categoriesList.some((c) => c.name === t.category) ? t.category : "Other");
       return addExpense({
+        // Same bank reference -> same id on every phone, so two imports of one debit merge on sync.
+        id: t.reference ? `sms-${t.reference.replace(/[^A-Za-z0-9:]/g, "")}` : undefined,
         title: sub ? `${sub.name} payment` : t.merchant || `${t.bank || "Bank"} payment`,
         amount: t.amount,
         currency: t.currency,
@@ -139,7 +140,7 @@ export const SmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const subs = new Map(subscriptions.map((s) => [s.id, s]));
       for (const m of [...messages].sort((a, b) => a.date - b.date)) {
         if (seen.has(m.id)) continue;
-        const txn = parseBankSms(m.sender, m.body, m.date, templates, currency);
+        const txn = parseBankSms(m.sender, m.body, m.date, templates); // v1 templates are Indian banks: INR
         if (!txn) continue;
         const dec = decide(txn, m.body, known, [...subs.values()]);
         if (dec.kind === "already-imported") continue;
@@ -169,7 +170,7 @@ export const SmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       return out;
     },
-    [expenses, subscriptions, templates, currency, settings.autoAdd, toExpense, updateSubscription],
+    [expenses, subscriptions, templates, settings.autoAdd, toExpense, updateSubscription],
   );
 
   const scanNow = useCallback(async () => {
@@ -177,12 +178,19 @@ export const SmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     scanningRef.current = true;
     setScanning(true);
     try {
-      const since = settings.lastScanAt || Date.now() - FIRST_SCAN_DAYS * 86_400_000;
-      const startedAt = Date.now();
-      const { messages } = await SmsReader.readInbox({ since, limit: 500 });
-      const fresh = process(messages, new Set(items.map((i) => i.id)));
+      // Oldest first, one page at a time, so a busy inbox never skips older bank alerts.
+      let since = settings.lastScanAt || Date.now() - FIRST_SCAN_DAYS * 86_400_000;
+      const PAGE = 500;
+      const all: { id: string; sender: string; body: string; date: number }[] = [];
+      for (;;) {
+        const { messages } = await SmsReader.readInbox({ since, limit: PAGE });
+        all.push(...messages);
+        if (messages.length) since = Math.max(since, ...messages.map((m) => m.date));
+        if (messages.length < PAGE) break;
+      }
+      const fresh = process(all, new Set(items.map((i) => i.id)));
       if (fresh.length) setItems((prev) => [...fresh.reverse(), ...prev].slice(0, 300));
-      setSettings((s) => ({ ...s, lastScanAt: startedAt }));
+      setSettings((s) => ({ ...s, lastScanAt: since }));
     } catch (e) {
       console.warn("SMS scan failed:", e);
       setPermission("denied");
@@ -252,7 +260,12 @@ export const SmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ignore: (id) => update(id, { status: "ignored" }),
     undo: (id) => {
       const item = find(id);
-      if (item?.expenseId && item.status === "added") deleteExpense(item.expenseId);
+      if (item?.expenseId && item.status === "added") {
+        deleteExpense(item.expenseId);
+        // A payment matched to a due subscription moved its renewal date on; move it back.
+        const sub = item.reason === "subscription-due" ? subscriptions.find((s) => s.id === item.subscriptionId) : undefined;
+        if (sub) updateSubscription(sub.id, { nextRenewalDate: advance(sub, -1) });
+      }
       update(id, { status: "ignored", expenseId: undefined });
     },
   };

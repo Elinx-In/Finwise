@@ -33,7 +33,7 @@ public class SmsReaderPlugin extends Plugin {
                 new String[] { "_id", "address", "body", "date" },
                 "date > ?",
                 new String[] { String.valueOf(since) },
-                "date DESC")) {
+                "date ASC")) {
             if (c != null) {
                 while (c.moveToNext() && messages.length() < limit) {
                     JSObject m = new JSObject();

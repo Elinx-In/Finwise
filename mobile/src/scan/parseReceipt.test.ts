@@ -70,3 +70,10 @@ MwSt 7% 0,25
     expect(parseReceipt("~~~ ### ~~~")).toEqual({ amount: null, date: null, merchant: null, tax: null, currency: null, category: null });
   });
 });
+
+describe("Indian digit grouping", () => {
+  it("reads lakh-grouped totals", () => {
+    expect(parseReceipt("Kalyan Jewellers\nGrand Total ₹1,23,456.78").amount).toBe(123456.78);
+    expect(parseReceipt("Showroom\nNet Amount 12,34,567").amount).toBe(1234567);
+  });
+});

@@ -23,8 +23,9 @@ const NOT_TOTAL = /sub\s*-?\s*total|zwischensumme|subtotaal|total\s*(qty|quantit
 const TAX_LABELS = /\b(c\s*gst|s\s*gst|i\s*gst|ut\s*gst|gst|vat|mwst|ust|iva|btw|cess)\b/;
 const NOT_TAX = /gstin|gst\s*no|vat\s*(no|reg|id)|ust-?id|btw-?nr|incl|inkl|excl|exkl|@\s*0/;
 
-// Amounts like 1,240.50 / 1.240,50 / 1 240,50 / 450 / 450.00; skips percentages.
-const AMOUNT = /(?<![\d.,])(\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?![\d.,]*\s*%)(?![\d])/g;
+// Amounts like 1,240.50 / 1.240,50 / 1 240,50 / 1,23,456.78 (Indian lakh grouping) / 450 / 450.00; skips percentages.
+const AMOUNT =
+  /(?<![\d.,])(\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d{1,2})?|\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?![\d.,]*\s*%)(?![\d])/g;
 
 export function toNumber(raw: string): number | null {
   const s = raw.replace(/\s/g, "");

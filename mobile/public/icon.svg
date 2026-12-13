@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f46e5" />
+      <stop offset="50%" stop-color="#4338ca" />
+      <stop offset="100%" stop-color="#1e1b4b" />
+    </linearGradient>
+    <linearGradient id="emerald-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+    <linearGradient id="card-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.05" />
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="12" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <!-- Base Rounded Rectangle for App Icon -->
+  <rect width="512" height="512" rx="112" fill="url(#bg-grad)" />
+
+  <!-- Subtle grid / glow pattern in background -->
+  <circle cx="256" cy="180" r="140" fill="#6366f1" opacity="0.25" filter="url(#glow)" />
+
+  <!-- Modern Card / Wallet Visual -->
+  <rect x="96" y="140" width="320" height="200" rx="28" fill="url(#card-grad)" stroke="#ffffff" stroke-opacity="0.3" stroke-width="3" />
+  
+  <!-- Accent Card Stripe -->
+  <rect x="96" y="180" width="320" height="40" fill="#0f172a" opacity="0.4" />
+
+  <!-- Shield / Chip / Badge -->
+  <rect x="136" y="240" width="56" height="42" rx="8" fill="#fbbf24" opacity="0.9" />
+  <line x1="154" y1="240" x2="154" y2="282" stroke="#d97706" stroke-width="2" />
+  <line x1="174" y1="240" x2="174" y2="282" stroke="#d97706" stroke-width="2" />
+
+  <!-- Dynamic Growth Chart & Coin Accent -->
+  <circle cx="360" cy="330" r="64" fill="url(#emerald-grad)" filter="url(#glow)" />
+  
+  <!-- Dollar / Currency Symbol on Coin -->
+  <text x="360" y="352" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="64" font-weight="900" fill="#ffffff" text-anchor="middle">$</text>
+
+  <!-- Upward Trend Line -->
+  <path d="M140 370 L210 320 L270 340 L340 280" fill="none" stroke="#38bdf8" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+  <polygon points="340,266 354,286 332,286" fill="#38bdf8" />
+
+  <!-- Growth sparkles -->
+  <circle cx="140" cy="370" r="6" fill="#38bdf8" />
+  <circle cx="210" cy="320" r="6" fill="#38bdf8" />
+  <circle cx="270" cy="340" r="6" fill="#38bdf8" />
+</svg>

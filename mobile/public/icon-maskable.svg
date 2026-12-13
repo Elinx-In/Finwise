@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg-grad-maskable" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f46e5" />
+      <stop offset="50%" stop-color="#4338ca" />
+      <stop offset="100%" stop-color="#1e1b4b" />
+    </linearGradient>
+    <linearGradient id="emerald-grad-m" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+    <linearGradient id="card-grad-m" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.05" />
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed background for maskable Android launcher icon -->
+  <rect width="512" height="512" fill="url(#bg-grad-maskable)" />
+
+  <!-- Inner safe-zone container (scaled down with padding for Android icon masks) -->
+  <g transform="translate(51.2, 51.2) scale(0.8)">
+    <rect x="96" y="140" width="320" height="200" rx="28" fill="url(#card-grad-m)" stroke="#ffffff" stroke-opacity="0.3" stroke-width="3" />
+    <rect x="96" y="180" width="320" height="40" fill="#0f172a" opacity="0.4" />
+    <rect x="136" y="240" width="56" height="42" rx="8" fill="#fbbf24" opacity="0.9" />
+    
+    <circle cx="360" cy="330" r="64" fill="url(#emerald-grad-m)" />
+    <text x="360" y="352" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="64" font-weight="900" fill="#ffffff" text-anchor="middle">$</text>
+
+    <path d="M140 370 L210 320 L270 340 L340 280" fill="none" stroke="#38bdf8" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+    <polygon points="340,266 354,286 332,286" fill="#38bdf8" />
+  </g>
+</svg>

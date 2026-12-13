@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>FinWise Expense Tracker</title>
+    <meta name="description" content="Track personal, family and group expenses with optional splits, budgets, receipt scanning and Google Sheets sync." />
+
+    <!-- Android & PWA configuration -->
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="application-name" content="FinWise" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="FinWise" />
+    <meta name="format-detection" content="telephone=no" />
+
+    <!-- Relative URLs on purpose: the same bundle must work from the web root, a sub-path or the Android WebView. -->
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./pwa-192x192.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+
+    <style>
+      /* Critical CSS: paints instantly, before any JS/CSS bundle has loaded, so the screen is never blank. */
+      html, body { margin: 0; background: #0f172a; }
+      #boot { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center;
+              justify-content: center; gap: 16px; color: #e2e8f0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+              padding: 24px; text-align: center; }
+      #boot .logo { width: 72px; height: 72px; border-radius: 20px; background: linear-gradient(135deg,#6366f1,#4338ca);
+                    display: grid; place-items: center; font-size: 34px; box-shadow: 0 10px 30px rgba(79,70,229,.45); }
+      #boot .spin { width: 22px; height: 22px; border: 3px solid rgba(226,232,240,.25); border-top-color: #818cf8;
+                    border-radius: 50%; animation: boot-spin .8s linear infinite; }
+      #boot h1 { font-size: 20px; margin: 0; font-weight: 700; }
+      #boot p { margin: 0; font-size: 13px; color: #94a3b8; max-width: 320px; line-height: 1.5; }
+      #boot pre { max-width: 100%; max-height: 140px; overflow: auto; text-align: left; font-size: 11px; color: #fca5a5;
+                  background: rgba(15,23,42,.8); border: 1px solid #334155; border-radius: 10px; padding: 10px; white-space: pre-wrap; word-break: break-word; }
+      #boot .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+      #boot button { appearance: none; border: 0; border-radius: 12px; padding: 11px 18px; font-size: 13px; font-weight: 700; cursor: pointer; }
+      #boot .primary { background: #6366f1; color: #fff; }
+      #boot .ghost { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+    </style>
+  </head>
+  <body class="bg-slate-50 text-slate-900 antialiased selection:bg-indigo-100 selection:text-indigo-900 min-h-screen overflow-x-hidden w-full overscroll-y-none">
+    <div id="root">
+      <!-- Replaced by React as soon as the app mounts. If it never does, the watchdog below explains why. -->
+      <div id="boot" role="status" aria-live="polite">
+        <div class="logo" aria-hidden="true">💸</div>
+        <h1>FinWise</h1>
+        <div class="spin" aria-hidden="true"></div>
+        <p>Loading your expenses…</p>
+      </div>
+    </div>
+
+    <!--
+      Boot watchdog. Plain inline JS (no bundle needed) so it still works when the bundle itself fails to load —
+      the exact situation that used to leave a blank white screen.
+    -->
+    <script>
+      (function () {
+        var errors = [];
+        function note(msg) { if (msg && errors.length < 6) errors.push(String(msg).slice(0, 400)); }
+
+        window.addEventListener('error', function (e) {
+          var t = e.target;
+          if (t && t !== window && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) {
+            note('Could not load ' + (t.src || t.href));
+          } else {
+            note(e.message + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
+          }
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+          note('Unhandled: ' + ((e.reason && e.reason.message) || e.reason));
+        });
+
+        function showFailure() {
+          if (window.__APP_BOOTED__) return;
+          var root = document.getElementById('root');
+          if (!root) return;
+          var details = errors.length ? errors.join('\n') : 'The app took too long to start.';
+          root.innerHTML =
+            '<div id="boot" role="alert">' +
+            '<div class="logo" aria-hidden="true">⚠️</div>' +
+            '<h1>FinWise could not start</h1>' +
+            '<p>Your data is safe on this device. Try reloading; if it keeps happening, reset the local cache (your Google Sheets data is not affected).</p>' +
+            '<pre id="boot-details"></pre>' +
+            '<div class="row"><button class="primary" id="boot-reload">Reload</button>' +
+            '<button class="ghost" id="boot-reset">Reset local cache</button></div></div>';
+          document.getElementById('boot-details').textContent = details;
+          document.getElementById('boot-reload').onclick = function () { location.reload(); };
+          document.getElementById('boot-reset').onclick = function () {
+            try { if (confirm('Clear the local cache on this device? Unsynced changes will be lost.')) { localStorage.clear(); sessionStorage.clear(); } } catch (e) {}
+            location.reload();
+          };
+        }
+
+        // Give slow devices a generous window, but never leave the user staring at a spinner forever.
+        setTimeout(showFailure, 10000);
+        // A script/link that fails to load is a definite failure — surface it right away.
+        window.addEventListener('error', function (e) {
+          var t = e.target;
+          if (t && t.tagName === 'SCRIPT') setTimeout(showFailure, 400);
+        }, true);
+      })();
+    </script>
+
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

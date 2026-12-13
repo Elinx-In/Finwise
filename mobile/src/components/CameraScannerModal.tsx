@@ -235,7 +235,7 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
         paidBy: myUserId || group.members[0].userId,
         splitType: "equal",
         splits: group.members.map((m) => ({ userId: m.userId, value: null })),
-        notes: fullNotes ? fullNotes.slice(0, 2000) : null, // server limit for group expense notes
+        notes: fullNotes || null,
       }, capturedImage || undefined);
       onClose();
       setCapturedImage(null);
@@ -649,6 +649,7 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
                     rows={2}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
+                    maxLength={1900} // group expense notes are limited to 2000 characters, incl. the tax line
                     placeholder="Optional notes or details..."
                     className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                   />

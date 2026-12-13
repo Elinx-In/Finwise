@@ -142,7 +142,10 @@ def add_group_expense(group_id: UUID, body: GroupExpenseCreate, user: CurrentUse
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
 
     expense_id = body.id or f"gexp-{uuid4()}"
-    if db.execute(text("SELECT 1 FROM expenses WHERE id = :id"), {"id": expense_id}).first():
+    existing = db.execute(text("SELECT group_id FROM expenses WHERE id = :id"), {"id": expense_id}).first()
+    if existing:
+        if existing.group_id != group_id:
+            raise HTTPException(status.HTTP_409_CONFLICT, "expense id already used")
         return _group_expense(db, expense_id)  # retried request from an offline phone
     db.execute(
         text("""INSERT INTO expenses (id, user_id, group_id, paid_by, title, amount, currency, expense_date,

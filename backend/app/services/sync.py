@@ -100,6 +100,10 @@ def _columns(entity: Entity, data: CamelModel) -> dict[str, Any]:
     return cols
 
 
+# Ids the groups API creates; a personal record must not take one first (it would block that group expense).
+GROUP_ID_PREFIXES = ("rec-", "gexp-")
+
+
 def apply_change(db: Session, user_id: UUID, entity_name: str, record_id: str, updated_at: datetime,
                  deleted: bool, data: dict[str, Any] | None) -> tuple[str, str | None]:
     """Returns (status, error). status: applied | stale | rejected."""
@@ -108,6 +112,8 @@ def apply_change(db: Session, user_id: UUID, entity_name: str, record_id: str, u
         return "rejected", f"unknown entity {entity_name}"
     if not record_id or len(record_id) > 100:
         return "rejected", "invalid id"
+    if record_id.startswith(GROUP_ID_PREFIXES):
+        return "rejected", "id prefix is reserved for group expenses"
     params = {"id": record_id, "uid": user_id, "ts": updated_at}
 
     if deleted:

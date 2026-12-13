@@ -123,3 +123,10 @@ def test_personal_sync_cannot_touch_group_expense(client, register):
     assert [x["status"] for x in r["results"]] == ["rejected", "rejected"]
     g = client.get(f"/api/v1/groups/{gid}/expenses", headers=headers).json()
     assert [e["amount"] for e in (g["expenses"] if isinstance(g, dict) else g)] == [900]
+
+
+def test_group_expense_ids_are_reserved(client, register):
+    headers, _ = register()
+    r = client.post("/api/v1/sync", headers=headers, json={"changes": [
+        expense("rec-00000000-0000-0000-0000-000000000000-2026-12-01"), expense("gexp-abc")]}).json()
+    assert [x["status"] for x in r["results"]] == ["rejected", "rejected"]

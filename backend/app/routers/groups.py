@@ -295,7 +295,8 @@ def _run_recurring(db: Session, group_id: UUID) -> None:
         on, made = r["next_date"], 0
         while on <= today and made < MAX_CATCH_UP:
             expense_id = f"rec-{r['id']}-{on.isoformat()}"
-            if not db.execute(text("SELECT 1 FROM expenses WHERE id = :id"), {"id": expense_id}).first():
+            if not db.execute(text("SELECT 1 FROM expenses WHERE id = :id AND group_id = :g"),
+                              {"id": expense_id, "g": group_id}).first():
                 values = {UUID(v["userId"]): (Decimal(str(v["value"])) if v.get("value") is not None else None)
                           for v in r["split_values"]}
                 try:

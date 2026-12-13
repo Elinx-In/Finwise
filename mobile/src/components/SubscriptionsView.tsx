@@ -19,6 +19,7 @@ import { useExpenses } from "../context/ExpenseContext";
 import { Subscription, BillingCycle, CategoryType, PaymentMethod } from "../types";
 import { CATEGORIES } from "../data/initialData";
 import { ConfirmModal } from "./ConfirmModal";
+import { GroupSubscriptionsCard } from "./GroupShared";
 
 export const SubscriptionsView: React.FC = () => {
   const {
@@ -569,6 +570,7 @@ export const SubscriptionsView: React.FC = () => {
         }}
         onCancel={() => setSubToDelete(null)}
       />
+      <GroupSubscriptionsCard />
     </div>
   );
 };

@@ -391,7 +391,7 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
                 {hits.map((h) => (
                   <div key={h.category} className="text-xs">
                     <b>{h.state === "over" ? "Exceeded" : "Near limit"}: {h.category}</b> budget will be at {h.percentAfter}% (
-                    {formatCurrency(h.spentAfter)} of {formatCurrency(h.limit)}).
+                    {formatCurrency(h.spentAfter, currency)} of {formatCurrency(h.limit, currency)}).
                   </div>
                 ))}
               </div>

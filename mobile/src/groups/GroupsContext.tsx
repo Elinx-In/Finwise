@@ -12,7 +12,10 @@ import { useSync } from "../sync/SyncContext";
 import type {
   Group,
   GroupBalances,
+  GroupBudgets,
   GroupExpense,
+  GroupRecurring,
+  GroupRecurringInput,
   GroupExpenseInput,
   GroupKind,
   SettlementInput,
@@ -25,6 +28,8 @@ const OUTBOX_KEY = "finwise_group_outbox_v1";
 interface GroupDetail {
   expenses: GroupExpense[];
   balances: GroupBalances | null;
+  recurring?: GroupRecurring[];
+  budgets?: GroupBudgets | null;
   fetchedAt: string | null;
 }
 
@@ -52,6 +57,12 @@ interface GroupsContextType {
   /** Saved on the phone at once; sent to the server now or when the phone is next online. */
   addGroupExpense: (groupId: string, input: GroupExpenseInput) => void;
   settleUp: (groupId: string, input: SettlementInput) => Promise<void>;
+  addRecurring: (groupId: string, input: GroupRecurringInput) => Promise<void>;
+  stopRecurring: (groupId: string, recurringId: string) => Promise<void>;
+  saveBudgets: (
+    groupId: string,
+    caps: { category: string; limitAmount: number; alertThresholdPercentage: number }[],
+  ) => Promise<void>;
 }
 
 const GroupsContext = createContext<GroupsContextType | undefined>(undefined);
@@ -90,7 +101,7 @@ export const GroupsProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [pending]);
 
   const call = useCallback(
-    <T,>(method: "GET" | "POST", path: string, body?: unknown) => {
+    <T,>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown) => {
       if (!token) throw new ApiError("Not connected to the server yet", 0);
       return apiRequest<T>(method, `/api/v1${path}`, { token, body });
     },
@@ -116,15 +127,20 @@ export const GroupsProvider: React.FC<{ children: React.ReactNode }> = ({
     async (groupId: string) => {
       if (!token) return;
       try {
-        const [expenses, balances] = await Promise.all([
+        // Recurring first: the server adds any expense that has come due before listing.
+        const recurring = await call<GroupRecurring[]>("GET", `/groups/${groupId}/recurring`).catch(() => []);
+        const [expenses, balances, budgets] = await Promise.all([
           call<GroupExpense[]>("GET", `/groups/${groupId}/expenses`),
           call<GroupBalances>("GET", `/groups/${groupId}/balances`),
+          call<GroupBudgets>("GET", `/groups/${groupId}/budgets`).catch(() => null),
         ]);
         setDetails((d) => ({
           ...d,
           [groupId]: {
             expenses,
             balances,
+            recurring,
+            budgets,
             fetchedAt: new Date().toISOString(),
           },
         }));
@@ -212,6 +228,21 @@ export const GroupsProvider: React.FC<{ children: React.ReactNode }> = ({
     await refreshGroup(groupId);
   };
 
+  const addRecurring = async (groupId: string, input: GroupRecurringInput) => {
+    await call("POST", `/groups/${groupId}/recurring`, input);
+    await refreshGroup(groupId);
+  };
+
+  const stopRecurring = async (groupId: string, recurringId: string) => {
+    await call("DELETE", `/groups/${groupId}/recurring/${recurringId}`);
+    await refreshGroup(groupId);
+  };
+
+  const saveBudgets: GroupsContextType["saveBudgets"] = async (groupId, caps) => {
+    const budgets = await call<GroupBudgets>("PUT", `/groups/${groupId}/budgets`, caps);
+    setDetails((d) => (d[groupId] ? { ...d, [groupId]: { ...d[groupId], budgets } } : d));
+  };
+
   return (
     <GroupsContext.Provider
       value={{
@@ -227,6 +258,9 @@ export const GroupsProvider: React.FC<{ children: React.ReactNode }> = ({
         addMember,
         addGroupExpense,
         settleUp,
+        addRecurring,
+        stopRecurring,
+        saveBudgets,
       }}
     >
       {children}

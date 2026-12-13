@@ -12,12 +12,15 @@ import {
   Shapes,
   X,
   CloudOff,
+  Repeat,
+  Trash2,
+  PieChart,
 } from "lucide-react";
 import { useExpenses } from "../context/ExpenseContext";
 import { useSync } from "../sync/SyncContext";
 import { useGroups, myTotals } from "../groups/GroupsContext";
 import { previewShares } from "../groups/splits";
-import type { Group, GroupKind, GroupMember, SplitType } from "../groups/types";
+import type { Group, GroupBudgetLine, GroupKind, GroupMember, RepeatCycle, SplitType } from "../groups/types";
 import { SERVER_CURRENCIES } from "../data/countries";
 
 const KINDS: {
@@ -161,6 +164,7 @@ type Screen =
   | { name: "list" }
   | { name: "detail"; id: string }
   | { name: "add"; id: string }
+  | { name: "budgets"; id: string }
   | {
       name: "settle";
       id: string;
@@ -176,6 +180,8 @@ export const GroupsView: React.FC = () => {
     return <GroupDetail id={screen.id} go={setScreen} />;
   if (screen.name === "add")
     return <AddGroupExpense id={screen.id} go={setScreen} />;
+  if (screen.name === "budgets")
+    return <GroupBudgetEditor id={screen.id} go={setScreen} />;
   if (screen.name === "settle")
     return <SettleUp screen={screen} go={setScreen} />;
   return <GroupList go={setScreen} />;
@@ -464,7 +470,7 @@ const GroupDetail: React.FC<{ id: string; go: (s: Screen) => void }> = ({
   id,
   go,
 }) => {
-  const { details, pending, myUserId, refreshGroup, addMember } = useGroups();
+  const { details, pending, myUserId, refreshGroup, addMember, stopRecurring } = useGroups();
   const { formatCurrency } = useExpenses();
   const group = useGroup(id);
   const detail = details[id];
@@ -587,6 +593,64 @@ const GroupDetail: React.FC<{ id: string; go: (s: Screen) => void }> = ({
       </button>
 
       <Card className="mb-3">
+        <div className="flex items-center justify-between">
+          <Label>Group budget{detail?.budgets ? ` · ${detail.budgets.month}` : ""}</Label>
+          <button
+            onClick={() => go({ name: "budgets", id })}
+            className="text-xs font-semibold text-indigo-700 cursor-pointer"
+          >
+            {detail?.budgets?.budgets.length ? "Edit caps" : "Set caps"}
+          </button>
+        </div>
+        {!detail?.budgets?.budgets.length && (
+          <p className="text-sm text-slate-500 py-1">
+            No caps yet. Every member sees the same colours when the group gets close.
+          </p>
+        )}
+        {detail?.budgets?.budgets.map((b) => (
+          <BudgetBar key={b.category} b={b} currency={detail.budgets!.currency} />
+        ))}
+      </Card>
+
+      {!!detail?.recurring?.length && (
+        <Card className="mb-3">
+          <Label>Repeating & subscriptions</Label>
+          {detail.recurring.map((r) => (
+            <div
+              key={r.id}
+              className="flex items-center gap-3 py-2.5 border-b border-slate-100 last:border-0"
+            >
+              <Repeat className="w-4 h-4 text-indigo-600 shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-semibold truncate">
+                  {r.title}
+                  {r.kind === "subscription" && (
+                    <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
+                      Subscription
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  {r.cycle} · next {r.nextDate} · paid by {memberName(member(r.paidBy), myUserId)}
+                </div>
+              </div>
+              <div className="text-sm font-bold">{formatCurrency(r.amount, r.currency)}</div>
+              <button
+                onClick={() => {
+                  if (window.confirm(`Stop repeating "${r.title}"? Past entries stay.`))
+                    void stopRecurring(id, r.id).catch((e) => window.alert(e instanceof Error ? e.message : String(e)));
+                }}
+                className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                aria-label={`Stop ${r.title}`}
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          ))}
+        </Card>
+      )}
+
+      <Card className="mb-3">
         <Label>Expenses</Label>
         {expenses.length === 0 && (
           <p className="text-sm text-slate-500 py-1">No expenses yet.</p>
@@ -666,7 +730,8 @@ const AddGroupExpense: React.FC<{ id: string; go: (s: Screen) => void }> = ({
   id,
   go,
 }) => {
-  const { addGroupExpense, myUserId } = useGroups();
+  const { addGroupExpense, addRecurring, myUserId } = useGroups();
+  const online = useSync().status !== "offline";
   const { categoriesList, formatCurrency } = useExpenses();
   const group = useGroup(id);
   const [amount, setAmount] = useState("");
@@ -682,6 +747,10 @@ const AddGroupExpense: React.FC<{ id: string; go: (s: Screen) => void }> = ({
     () => new Set(group?.members.map((m) => m.userId)),
   );
   const [values, setValues] = useState<Record<string, string>>({});
+  const [repeat, setRepeat] = useState<"once" | RepeatCycle>("once");
+  const [isSub, setIsSub] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const amt = parseFloat(amount) || 0;
   const members = group?.members || [];
@@ -698,12 +767,39 @@ const AddGroupExpense: React.FC<{ id: string; go: (s: Screen) => void }> = ({
   }, [members, included, type, values, amt]);
 
   if (!group) return <GroupList go={go} />;
-  const canSave = amt > 0 && title.trim() && !preview.error;
+  const canSave = amt > 0 && title.trim() && !preview.error && !saving && (repeat === "once" || online);
 
-  const save = () => {
+  const save = async () => {
     const ids = members
       .filter((m) => included.has(m.userId))
       .map((m) => m.userId);
+    if (repeat !== "once") {
+      setSaving(true);
+      setSaveError(null);
+      try {
+        await addRecurring(id, {
+          kind: isSub ? "subscription" : "expense",
+          title: title.trim(),
+          amount: Math.round(amt * 100) / 100,
+          currency,
+          category,
+          paidBy,
+          splitType: type,
+          splits: ids.map((u) => ({
+            userId: u,
+            value: type === "equal" ? null : parseFloat(values[u] || "") || 0,
+          })),
+          cycle: repeat,
+          startDate: date,
+        });
+        go({ name: "detail", id });
+      } catch (e) {
+        setSaveError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     addGroupExpense(id, {
       id: newId(),
       title: title.trim(),
@@ -802,6 +898,36 @@ const AddGroupExpense: React.FC<{ id: string; go: (s: Screen) => void }> = ({
           />
         </div>
         <Card className="!p-3">
+          <Label>Repeats</Label>
+          <Seg<"once" | RepeatCycle>
+            value={repeat}
+            options={[
+              { id: "once", label: "Once" },
+              { id: "weekly", label: "Weekly" },
+              { id: "monthly", label: "Monthly" },
+              { id: "yearly", label: "Yearly" },
+            ]}
+            onChange={setRepeat}
+          />
+          {repeat !== "once" && (
+            <>
+              <label className="flex items-center gap-2 mt-2.5 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isSub}
+                  onChange={(e) => setIsSub(e.target.checked)}
+                  className="w-4 h-4 accent-indigo-600"
+                />
+                Shared subscription (Wi-Fi, Netflix, rent…)
+              </label>
+              <p className="text-[11px] text-slate-500 mt-1.5">
+                Added to the group on {date} and then every {repeat.replace("ly", "")}, split the same way.
+                {!online && " Needs internet to set up."}
+              </p>
+            </>
+          )}
+        </Card>
+        <Card className="!p-3">
           <Label>Split</Label>
           <Seg
             value={type}
@@ -870,15 +996,18 @@ const AddGroupExpense: React.FC<{ id: string; go: (s: Screen) => void }> = ({
             <div className="text-xs text-rose-700 mt-1">{preview.error}</div>
           )}
         </Card>
-        <button className={btnPrimary} disabled={!canSave} onClick={save}>
-          Save
+        {saveError && <div className="text-xs text-rose-700">{saveError}</div>}
+        <button className={btnPrimary} disabled={!canSave} onClick={() => void save()}>
+          {repeat !== "once" ? "Save repeating expense" : "Save"}
           {type === "equal" && included.size > 0 && amt > 0
             ? ` · ${formatCurrency(amt / included.size, currency)} each`
             : ""}
         </button>
-        <p className="text-[11px] text-slate-500 text-center">
-          Saved on the phone; sent to the group when online.
-        </p>
+        {repeat === "once" && (
+          <p className="text-[11px] text-slate-500 text-center">
+            Saved on the phone; sent to the group when online.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -1067,6 +1196,113 @@ const SettleUp: React.FC<{
           Recording a payment needs internet.
         </p>
       </div>
+    </div>
+  );
+};
+
+const STATE_STYLE: Record<GroupBudgetLine["state"], { bar: string; text: string; label: string }> = {
+  ok: { bar: "bg-emerald-500", text: "text-emerald-700 bg-emerald-50", label: "On track" },
+  near: { bar: "bg-amber-500", text: "text-amber-800 bg-amber-50", label: "Near limit" },
+  over: { bar: "bg-rose-500", text: "text-rose-700 bg-rose-50", label: "Exceeded" },
+};
+
+const BudgetBar: React.FC<{ b: GroupBudgetLine; currency: string }> = ({ b, currency }) => {
+  const { formatCurrency } = useExpenses();
+  const st = STATE_STYLE[b.state];
+  return (
+    <div className="py-2 border-b border-slate-100 last:border-0">
+      <div className="flex items-center justify-between text-sm">
+        <span className="font-semibold">{b.category === "TOTAL" ? "Overall" : b.category}</span>
+        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${st.text}`}>{st.label}</span>
+      </div>
+      <div className="h-2 rounded-full bg-slate-100 mt-1.5 overflow-hidden">
+        <div className={`h-full ${st.bar}`} style={{ width: `${Math.min(100, b.percent)}%` }} />
+      </div>
+      <div className="text-[11px] text-slate-500 mt-1">
+        {formatCurrency(b.spent, currency)} of {formatCurrency(b.limitAmount, currency)} · {b.percent}%
+      </div>
+    </div>
+  );
+};
+
+const GroupBudgetEditor: React.FC<{ id: string; go: (s: Screen) => void }> = ({ id, go }) => {
+  const { details, saveBudgets } = useGroups();
+  const { categoriesList, formatCurrency } = useExpenses();
+  const online = useSync().status !== "offline";
+  const group = useGroup(id);
+  const current = details[id]?.budgets;
+  const [caps, setCaps] = useState<Record<string, string>>(() =>
+    Object.fromEntries((current?.budgets || []).map((b) => [b.category, String(b.limitAmount)])),
+  );
+  const [threshold, setThreshold] = useState(String(current?.budgets[0]?.alertThresholdPercentage ?? 80));
+  const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  if (!group) return <GroupList go={go} />;
+  const rows = ["TOTAL", ...categoriesList.map((c) => c.name)];
+  const cur = current?.currency || group.baseCurrency;
+
+  const save = async () => {
+    setSaving(true);
+    setErr(null);
+    try {
+      const t = Math.min(100, Math.max(1, parseInt(threshold, 10) || 80));
+      await saveBudgets(
+        id,
+        Object.entries(caps)
+          .map(([category, v]) => ({ category, limitAmount: parseFloat(v), alertThresholdPercentage: t }))
+          .filter((c) => c.limitAmount > 0),
+      );
+      go({ name: "detail", id });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="max-w-xl mx-auto pb-24">
+      <ScreenHeader title={`${group.name} budget`} onBack={() => go({ name: "detail", id })} />
+      <OnlineNote />
+      <Card className="mb-3">
+        <div className="flex items-center gap-2 mb-1">
+          <PieChart className="w-4 h-4 text-indigo-600" />
+          <Label>Monthly caps in {cur}</Label>
+        </div>
+        <p className="text-[11px] text-slate-500 mb-2">Leave empty for no cap. Only {cur} expenses count.</p>
+        {rows.map((c) => (
+          <div key={c} className="flex items-center gap-3 py-1.5">
+            <span className="flex-1 text-sm font-semibold">{c === "TOTAL" ? "Overall" : c}</span>
+            <input
+              className="w-28 border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-right"
+              inputMode="decimal"
+              value={caps[c] || ""}
+              placeholder="–"
+              aria-label={`Cap for ${c === "TOTAL" ? "Overall" : c}`}
+              onChange={(e) => setCaps((v) => ({ ...v, [c]: e.target.value.replace(/[^0-9.]/g, "") }))}
+            />
+          </div>
+        ))}
+        <div className="flex items-center gap-3 pt-3 mt-2 border-t border-slate-100">
+          <span className="flex-1 text-sm">Warn me (amber) at</span>
+          <input
+            className="w-16 border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-right"
+            inputMode="numeric"
+            value={threshold}
+            onChange={(e) => setThreshold(e.target.value.replace(/[^0-9]/g, ""))}
+          />
+          <span className="text-sm">%</span>
+        </div>
+      </Card>
+      {err && <div className="text-xs text-rose-700 mb-2">{err}</div>}
+      <button className={btnPrimary} disabled={!online || saving} onClick={() => void save()}>
+        Save caps
+      </button>
+      {current && current.budgets.length > 0 && (
+        <p className="text-[11px] text-slate-500 text-center mt-2">
+          This month so far: {formatCurrency(current.budgets.find((b) => b.category === "TOTAL")?.spent ?? 0, cur)} overall
+        </p>
+      )}
     </div>
   );
 };

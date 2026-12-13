@@ -78,3 +78,59 @@ def test_group_expense_id_from_elsewhere_is_rejected(client, register):
     r = client.post(f"/api/v1/groups/{gid}/expenses", headers=headers, json={
         "id": "exp-private-1", "title": "x", "amount": 1, "date": "2026-12-13"})
     assert r.status_code == 409
+
+
+def test_monthly_rent_and_group_subscription(client, register):
+    from datetime import date, timedelta
+    from app.routers.groups import _next
+
+    assert _next(date(2026, 1, 31), "monthly", 31) == date(2026, 2, 28)
+    assert _next(date(2026, 2, 28), "monthly", 31) == date(2026, 3, 31)
+    assert _next(date(2026, 12, 15), "monthly", 15) == date(2027, 1, 15)
+
+    a_h, a = register(email="rec.a@example.com")
+    _, b = register(email="rec.b@example.com")
+    gid = client.post("/api/v1/groups", headers=a_h, json={"name": "Home", "kind": "family",
+                                                          "memberEmails": ["rec.b@example.com"]}).json()["id"]
+    start = date.today().replace(day=1) - timedelta(days=40)  # two due dates already passed
+    r = client.post(f"/api/v1/groups/{gid}/recurring", headers=a_h, json={
+        "title": "Rent", "amount": 20000, "category": "Housing", "startDate": start.isoformat()})
+    assert r.status_code == 201, r.text
+    assert date.fromisoformat(r.json()["nextDate"]) > date.today()
+    wifi = client.post(f"/api/v1/groups/{gid}/recurring", headers=a_h, json={
+        "kind": "subscription", "title": "Wi-Fi", "amount": 999, "category": "Utilities & Bills",
+        "startDate": (date.today() + timedelta(days=3)).isoformat()}).json()
+    listed = client.get(f"/api/v1/groups/{gid}/recurring", headers=a_h).json()
+    assert {x["title"] for x in listed} == {"Rent", "Wi-Fi"}
+
+    rent = [e for e in client.get(f"/api/v1/groups/{gid}/expenses", headers=a_h).json() if e["title"] == "Rent"]
+    assert len(rent) >= 2 and all(e["id"].startswith("rec-") for e in rent)
+    assert len(client.get(f"/api/v1/groups/{gid}/expenses", headers=a_h).json()) == len(rent)  # no repeats
+    inr = client.get(f"/api/v1/groups/{gid}/balances", headers=a_h).json()["currencies"][0]
+    assert inr["net"][b["id"]] == -10000 * len(rent)
+
+    assert client.delete(f"/api/v1/groups/{gid}/recurring/{wifi['id']}", headers=a_h).status_code == 204
+    assert [x["title"] for x in client.get(f"/api/v1/groups/{gid}/recurring", headers=a_h).json()] == ["Rent"]
+
+
+def test_group_budget_states(client, register):
+    a_h, _ = register(email="bud.a@example.com")
+    gid = client.post("/api/v1/groups", headers=a_h, json={"name": "Trip", "kind": "trip"}).json()["id"]
+    from datetime import date
+    today = date.today().isoformat()
+    for title, amt, cat in [("Dinner", 4500, "Food & Dining"), ("Cab", 900, "Transportation")]:
+        client.post(f"/api/v1/groups/{gid}/expenses", headers=a_h,
+                    json={"title": title, "amount": amt, "category": cat, "date": today})
+    client.post(f"/api/v1/groups/{gid}/expenses", headers=a_h,
+                json={"title": "Hotel", "amount": 100, "currency": "USD", "category": "Travel", "date": today})
+    r = client.put(f"/api/v1/groups/{gid}/budgets", headers=a_h, json=[
+        {"category": "TOTAL", "limitAmount": 10000},
+        {"category": "Food & Dining", "limitAmount": 4000},
+        {"category": "Transportation", "limitAmount": 1000, "alertThresholdPercentage": 90}])
+    assert r.status_code == 200, r.text
+    got = {b["category"]: (b["spent"], b["state"]) for b in r.json()["budgets"]}
+    assert got == {"TOTAL": (5400, "ok"), "Food & Dining": (4500, "over"), "Transportation": (900, "near")}
+    assert r.json()["budgets"][0]["category"] == "TOTAL"
+    dup = client.put(f"/api/v1/groups/{gid}/budgets", headers=a_h, json=[
+        {"category": "TOTAL", "limitAmount": 1}, {"category": "TOTAL", "limitAmount": 2}])
+    assert dup.status_code == 422

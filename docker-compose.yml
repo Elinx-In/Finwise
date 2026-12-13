@@ -1,6 +1,6 @@
 # Local stack: PostgreSQL + FastAPI on http://localhost:8000.
-# db/migrations runs automatically the first time (empty volume). To start again from an empty
-# database: docker compose down -v
+# The migrate service applies new files in db/migrations on every start (see db/migrate.sh).
+# To start again from an empty database: docker compose down -v
 services:
   db:
     image: postgres:16-alpine
@@ -12,12 +12,26 @@ services:
     # For local backend development: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./db/migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U finwise -d finwise"]
       interval: 3s
       timeout: 3s
       retries: 20
+
+  migrate:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: db
+      PGUSER: finwise
+      PGPASSWORD: finwise
+      PGDATABASE: finwise
+    volumes:
+      - ./db:/db:ro
+    entrypoint: ["sh", "/db/migrate.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
 
   api:
     build: ./backend
@@ -29,8 +43,8 @@ services:
     volumes:
       - receipts:/srv/data/receipts
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
 volumes:

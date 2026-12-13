@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { NavTab } from "./Navbar";
 import { useExpenses } from "../context/ExpenseContext";
+import { useGroupBudgetWarnings } from "./GroupShared";
 
 interface AndroidBottomNavProps {
   activeTab: NavTab;
@@ -25,19 +26,20 @@ export const AndroidBottomNav: React.FC<AndroidBottomNavProps> = ({
   onOpenAddExpense,
 }) => {
   const { activeBudgetWarningsCount } = useExpenses();
+  const groupWarnings = useGroupBudgetWarnings();
 
   const navItems: { id: NavTab; label: string; icon: React.FC<{ className?: string }>; badge?: number }[] = [
     { id: "dashboard", label: "Home", icon: LayoutDashboard },
     { id: "expenses", label: "Expenses", icon: Receipt },
     { id: "groups", label: "Groups", icon: Users },
     { id: "subscriptions", label: "Subs", icon: Repeat },
-    { id: "budgets", label: "Budgets", icon: PieChart, badge: activeBudgetWarningsCount },
+    { id: "budgets", label: "Budgets", icon: PieChart, badge: activeBudgetWarningsCount + groupWarnings },
   ];
 
   return (
     <>
       {/* Android Floating Action Buttons (FABs); hidden on Groups, which has its own add button */}
-      <div className={activeTab === "groups" ? "hidden" : undefined}>
+      <div className={activeTab === "groups" || activeTab === "sms" ? "hidden" : undefined}>
       <div className="fixed bottom-20 sm:bottom-22 right-3.5 sm:right-8 z-40 flex flex-col items-end gap-2.5 sm:gap-3 pointer-events-none">
         {/* Quick Camera Scanner FAB */}
         <button

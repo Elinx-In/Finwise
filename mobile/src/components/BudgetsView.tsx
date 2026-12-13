@@ -18,6 +18,7 @@ import { useExpenses } from "../context/ExpenseContext";
 import { BudgetLimit, CategoryType } from "../types";
 import { CATEGORIES } from "../data/initialData";
 import { ConfirmModal } from "./ConfirmModal";
+import { GroupBudgetsCard } from "./GroupShared";
 
 export const BudgetsView: React.FC = () => {
   const {
@@ -457,6 +458,7 @@ export const BudgetsView: React.FC = () => {
         }}
         onCancel={() => setBudgetToDelete(null)}
       />
+      <GroupBudgetsCard />
     </div>
   );
 };

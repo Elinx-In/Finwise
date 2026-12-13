@@ -29,7 +29,7 @@ Needs Docker Desktop, ngrok (signed in with `ngrok config add-authtoken ...`) an
 5. On first launch the app asks for email (pre-filled from the phone's Google account), country and currency.
    If the ngrok address changes later, enter the new one in **Settings → Account & Sync → Server address** (no rebuild needed).
 
-Stop everything with `docker compose down` (add `-v` to delete the database). The phone can reach the API only while your PC, Docker and ngrok are running.
+Stop everything with `docker compose down` (add `-v` to delete the database). New database scripts in `db/migrations` are applied automatically on the next start. The phone can reach the API only while your PC, Docker and ngrok are running.
 
 ### Offline test
 Turn on airplane mode, add or edit expenses (the cloud icon shows the number waiting), turn it off: the changes upload within a few seconds.

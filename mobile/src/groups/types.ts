@@ -63,3 +63,49 @@ export interface SettlementInput {
   currency: string;
   note?: string | null;
 }
+
+export type RepeatCycle = "weekly" | "monthly" | "quarterly" | "yearly";
+
+/** A repeating group expense (rent) or shared subscription (Wi-Fi); the server adds it on each due date. */
+export interface GroupRecurring {
+  id: string;
+  kind: "expense" | "subscription";
+  title: string;
+  amount: number;
+  currency: string;
+  category: string;
+  paidBy: string;
+  splitType: SplitType;
+  cycle: RepeatCycle;
+  nextDate: string;
+}
+
+export interface GroupRecurringInput {
+  kind: "expense" | "subscription";
+  title: string;
+  amount: number;
+  currency: string;
+  category: string;
+  paidBy: string;
+  splitType: SplitType;
+  splits: { userId: string; value: number | null }[];
+  cycle: RepeatCycle;
+  startDate: string;
+}
+
+export type BudgetState = "ok" | "near" | "over";
+
+export interface GroupBudgetLine {
+  category: string; // "TOTAL" = overall cap
+  limitAmount: number;
+  alertThresholdPercentage: number;
+  spent: number;
+  percent: number;
+  state: BudgetState;
+}
+
+export interface GroupBudgets {
+  currency: string;
+  month: string;
+  budgets: GroupBudgetLine[];
+}

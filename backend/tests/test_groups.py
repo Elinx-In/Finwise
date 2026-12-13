@@ -137,3 +137,24 @@ def test_group_budget_states(client, register):
     dup = client.put(f"/api/v1/groups/{gid}/budgets", headers=a_h, json=[
         {"category": "TOTAL", "limitAmount": 1}, {"category": "TOTAL", "limitAmount": 2}])
     assert dup.status_code == 422
+
+
+def test_group_bill_photo_is_visible_to_members(client, register):
+    owner, _ = register(email="photo.owner@example.com")
+    mate, _ = register(email="photo.mate@example.com")
+    outsider, _ = register(email="photo.out@example.com")
+    gid = client.post("/api/v1/groups", headers=owner, json={
+        "name": "Flat", "kind": "flat", "memberEmails": ["photo.mate@example.com"]}).json()["id"]
+    members = client.get(f"/api/v1/groups/{gid}/balances", headers=owner).json()["members"]
+    me = members[0]["userId"]
+    client.post(f"/api/v1/groups/{gid}/expenses", headers=owner, json={
+        "id": "gexp-photo-1", "title": "Groceries", "amount": 300, "date": "2026-12-13", "paidBy": me,
+        "splitType": "equal", "splits": [{"userId": m["userId"]} for m in members]})
+    image = "data:image/jpeg;base64,/9j/AAAA"
+    assert client.put("/api/v1/expenses/gexp-photo-1/photo", headers=owner, json={"image": image}).status_code == 204
+    assert client.get(f"/api/v1/groups/{gid}/expenses", headers=mate).json()[0]["hasPhoto"] is True
+    assert client.get("/api/v1/expenses/gexp-photo-1/photo", headers=mate).json()["image"] == image
+    assert client.get("/api/v1/expenses/gexp-photo-1/photo", headers=outsider).status_code == 404
+    bad = client.put("/api/v1/expenses/gexp-photo-1/photo", headers=owner, json={"image": "data:text/html;base64,AA=="})
+    assert bad.status_code == 415
+

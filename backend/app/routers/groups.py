@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..db import get_db
+from .receipts import _receipt_path
 from ..schemas import CamelModel
 from ..security import CurrentUser, current_user
 from ..services.splits import SplitError, compute_shares, net_balances, simplify_debts
@@ -194,6 +195,7 @@ def _group_expense(db: Session, expense_id: str) -> dict:
         "date": e.expense_date.isoformat(), "category": e.category, "paidBy": str(e.paid_by),
         "createdBy": str(e.user_id), "splitType": e.split_type, "notes": e.notes,
         "splits": [{"userId": str(s.user_id), "amount": float(s.share_amount)} for s in splits],
+        "hasPhoto": _receipt_path(e.id) is not None,
     }
 
 

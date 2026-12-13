@@ -1,10 +1,11 @@
 import React from "react";
-import { Wallet, Camera, Plus, Settings } from "lucide-react";
+import { Wallet, Camera, Plus, Settings, MessageSquare } from "lucide-react";
+import { useSms } from "../sms/SmsContext";
 import { useExpenses } from "../context/ExpenseContext";
 import { HeaderDateFilter } from "./HeaderDateFilter";
 import { SyncStatusChip } from "./SyncStatusChip";
 
-export type NavTab = "dashboard" | "expenses" | "subscriptions" | "budgets" | "admin-settings";
+export type NavTab = "dashboard" | "expenses" | "groups" | "subscriptions" | "budgets" | "sms" | "admin-settings";
 
 interface NavbarProps {
   activeTab: NavTab;
@@ -20,6 +21,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenScanner,
 }) => {
   const { activeCurrency } = useExpenses();
+  const { reviewCount } = useSms();
 
   return (
     <header
@@ -47,7 +49,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </span>
                 </div>
                 <span className="text-[10px] text-slate-400 font-medium hidden sm:inline">
-                  Personal Offline Expense Tracker
+                  Personal & shared expenses
                 </span>
               </div>
             </button>
@@ -62,7 +64,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               id="btn-header-attach-receipt"
               onClick={onOpenScanner}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+              className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
               title="Attach Receipt Photo"
             >
               <Camera className="w-4 h-4 text-indigo-600" />
@@ -73,10 +75,27 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               id="btn-header-add-expense"
               onClick={onOpenAddExpense}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
               <span className="hidden sm:inline">Add Expense</span>
+            </button>
+
+            <button
+              id="btn-header-sms"
+              onClick={() => setActiveTab("sms")}
+              className={`relative p-2 rounded-xl transition-colors cursor-pointer ${
+                activeTab === "sms" ? "bg-indigo-50 text-indigo-700" : "text-slate-500 hover:text-slate-800 hover:bg-slate-100"
+              }`}
+              title="Bank SMS"
+              aria-label="Bank SMS"
+            >
+              <MessageSquare className="w-4 h-4" />
+              {reviewCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 bg-amber-500 text-white text-[9px] font-extrabold rounded-full flex items-center justify-center">
+                  {reviewCount}
+                </span>
+              )}
             </button>
 
             <SyncStatusChip onClick={() => setActiveTab("admin-settings")} />

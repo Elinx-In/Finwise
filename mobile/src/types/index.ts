@@ -38,6 +38,9 @@ export interface Expense {
   tipAmount?: number;
   items?: LineItem[];
   notes?: string;
+  /** How the expense was added; "sms" ones also carry the bank reference used for duplicate checks. */
+  source?: "manual" | "scan" | "sms" | "subscription" | "import";
+  smsReference?: string;
   createdAt: string;
   updatedAt?: string;
 }

@@ -1,0 +1,258 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { ApiError, apiRequest } from "../lib/api";
+import { storage } from "../lib/storage";
+import { useSync } from "../sync/SyncContext";
+import type {
+  Group,
+  GroupBalances,
+  GroupExpense,
+  GroupExpenseInput,
+  GroupKind,
+  SettlementInput,
+} from "./types";
+
+const GROUPS_KEY = "finwise_groups_v1";
+const DETAILS_KEY = "finwise_group_details_v1";
+const OUTBOX_KEY = "finwise_group_outbox_v1";
+
+interface GroupDetail {
+  expenses: GroupExpense[];
+  balances: GroupBalances | null;
+  fetchedAt: string | null;
+}
+
+interface PendingGroupExpense {
+  groupId: string;
+  body: GroupExpenseInput;
+}
+
+interface GroupsContextType {
+  groups: Group[];
+  details: Record<string, GroupDetail>;
+  pending: PendingGroupExpense[];
+  loading: boolean;
+  error: string | null;
+  myUserId: string | undefined;
+  refreshGroups: () => Promise<void>;
+  refreshGroup: (groupId: string) => Promise<void>;
+  createGroup: (input: {
+    name: string;
+    kind: GroupKind;
+    baseCurrency: string;
+    memberEmails: string[];
+  }) => Promise<string[]>;
+  addMember: (groupId: string, email: string) => Promise<void>;
+  /** Saved on the phone at once; sent to the server now or when the phone is next online. */
+  addGroupExpense: (groupId: string, input: GroupExpenseInput) => void;
+  settleUp: (groupId: string, input: SettlementInput) => Promise<void>;
+}
+
+const GroupsContext = createContext<GroupsContextType | undefined>(undefined);
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export const GroupsProvider: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
+  const { profile, status } = useSync();
+  const token = profile?.token;
+  const [groups, setGroups] = useState<Group[]>(() =>
+    storage.getJSON<Group[]>(GROUPS_KEY, []),
+  );
+  const [details, setDetails] = useState<Record<string, GroupDetail>>(() =>
+    storage.getJSON(DETAILS_KEY, {}),
+  );
+  const [pending, setPending] = useState<PendingGroupExpense[]>(() =>
+    storage.getJSON(OUTBOX_KEY, []),
+  );
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const flushing = useRef(false);
+  const refreshGroupRef = useRef<(groupId: string) => Promise<void>>(
+    async () => {},
+  );
+
+  useEffect(() => {
+    storage.setJSON(GROUPS_KEY, groups);
+  }, [groups]);
+  useEffect(() => {
+    storage.setJSON(DETAILS_KEY, details);
+  }, [details]);
+  useEffect(() => {
+    storage.setJSON(OUTBOX_KEY, pending);
+  }, [pending]);
+
+  const call = useCallback(
+    <T,>(method: "GET" | "POST", path: string, body?: unknown) => {
+      if (!token) throw new ApiError("Not connected to the server yet", 0);
+      return apiRequest<T>(method, `/api/v1${path}`, { token, body });
+    },
+    [token],
+  );
+
+  const refreshGroups = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    try {
+      const list = await call<Group[]>("GET", "/groups");
+      setGroups(list);
+      setError(null);
+      await Promise.all(list.map((g) => refreshGroupRef.current(g.id)));
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [call, token]);
+
+  const refreshGroup = useCallback(
+    async (groupId: string) => {
+      if (!token) return;
+      try {
+        const [expenses, balances] = await Promise.all([
+          call<GroupExpense[]>("GET", `/groups/${groupId}/expenses`),
+          call<GroupBalances>("GET", `/groups/${groupId}/balances`),
+        ]);
+        setDetails((d) => ({
+          ...d,
+          [groupId]: {
+            expenses,
+            balances,
+            fetchedAt: new Date().toISOString(),
+          },
+        }));
+        setGroups((gs) =>
+          gs.map((g) =>
+            g.id === groupId ? { ...g, members: balances.members } : g,
+          ),
+        );
+        setError(null);
+      } catch (e) {
+        setError(message(e));
+      }
+    },
+    [call, token],
+  );
+
+  refreshGroupRef.current = refreshGroup;
+
+  const flush = useCallback(async () => {
+    if (flushing.current || !token) return;
+    const queue = storage.getJSON<PendingGroupExpense[]>(OUTBOX_KEY, []);
+    if (!queue.length) return;
+    flushing.current = true;
+    const touched = new Set<string>();
+    try {
+      for (const item of queue) {
+        try {
+          await call("POST", `/groups/${item.groupId}/expenses`, item.body);
+        } catch (e) {
+          // Network problem: keep the rest for later. A 4xx means the server refused it for good.
+          if (e instanceof ApiError && (e.status === 0 || e.status >= 500))
+            break;
+          setError(`"${item.body.title}" was not saved: ${message(e)}`);
+        }
+        touched.add(item.groupId);
+        setPending((p) => p.filter((x) => x.body.id !== item.body.id));
+      }
+    } finally {
+      flushing.current = false;
+    }
+    await Promise.all([...touched].map(refreshGroup));
+  }, [call, refreshGroup, token]);
+
+  // Send queued group expenses and refresh the list whenever the phone is online and signed in.
+  useEffect(() => {
+    if (token && status === "idle") {
+      void flush().then(refreshGroups);
+    }
+  }, [token, status, flush, refreshGroups]);
+
+  const createGroup: GroupsContextType["createGroup"] = async (input) => {
+    const res = await call<Group & { notRegistered: string[] }>(
+      "POST",
+      "/groups",
+      input,
+    );
+    const { notRegistered, ...group } = res;
+    setGroups((gs) => [...gs, group]);
+    return notRegistered;
+  };
+
+  const addMember = async (groupId: string, email: string) => {
+    const res = await call<{ members: Group["members"] }>(
+      "POST",
+      `/groups/${groupId}/members`,
+      { email },
+    );
+    setGroups((gs) =>
+      gs.map((g) => (g.id === groupId ? { ...g, members: res.members } : g)),
+    );
+  };
+
+  const addGroupExpense = (groupId: string, input: GroupExpenseInput) => {
+    const item = { groupId, body: input };
+    storage.setJSON(OUTBOX_KEY, [
+      ...storage.getJSON<PendingGroupExpense[]>(OUTBOX_KEY, []),
+      item,
+    ]);
+    setPending((p) => [...p, item]);
+    void flush();
+  };
+
+  const settleUp = async (groupId: string, input: SettlementInput) => {
+    await call("POST", `/groups/${groupId}/settlements`, input);
+    await refreshGroup(groupId);
+  };
+
+  return (
+    <GroupsContext.Provider
+      value={{
+        groups,
+        details,
+        pending,
+        loading,
+        error,
+        myUserId: profile?.userId,
+        refreshGroups,
+        refreshGroup,
+        createGroup,
+        addMember,
+        addGroupExpense,
+        settleUp,
+      }}
+    >
+      {children}
+    </GroupsContext.Provider>
+  );
+};
+
+export const useGroups = () => {
+  const ctx = useContext(GroupsContext);
+  if (!ctx) throw new Error("useGroups must be used inside GroupsProvider");
+  return ctx;
+};
+
+/** Your net balance per currency over all groups (positive: you are owed). */
+export function myTotals(
+  details: Record<string, GroupDetail>,
+  me: string | undefined,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!me) return out;
+  for (const d of Object.values(details)) {
+    for (const c of d.balances?.currencies || []) {
+      const v = c.net[me];
+      if (v)
+        out[c.currency] = Math.round(((out[c.currency] || 0) + v) * 100) / 100;
+    }
+  }
+  return out;
+}

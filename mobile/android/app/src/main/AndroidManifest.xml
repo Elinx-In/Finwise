@@ -41,4 +41,6 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <!-- Bank SMS import (India). Only bank debit alerts are parsed; SMS text never leaves the phone. -->
+    <uses-permission android:name="android.permission.READ_SMS" />
 </manifest>

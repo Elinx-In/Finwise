@@ -10,6 +10,18 @@ import {
 } from "lucide-react";
 import { useExpenses } from "../context/ExpenseContext";
 import { CategoryType, PaymentMethod, Expense } from "../types";
+import { canReadBills, compressImage, readBillText } from "../scan/ocr";
+import { parseReceipt } from "../scan/parseReceipt";
+import { SERVER_CURRENCIES } from "../data/countries";
+import { useSync } from "../sync/SyncContext";
+import { useGroups } from "../groups/GroupsContext";
+
+type ReadState = "idle" | "reading" | "done" | "partial" | "failed" | "unsupported";
+
+const localToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 interface CameraScannerModalProps {
   isOpen: boolean;
@@ -42,7 +54,14 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
   const [merchant, setMerchant] = useState("");
   const [title, setTitle] = useState("");
   const [totalAmount, setTotalAmount] = useState<string>("");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(localToday());
+  const [currency, setCurrency] = useState(settings.defaultCurrency);
+  const [tax, setTax] = useState<number | null>(null);
+  const [readState, setReadState] = useState<ReadState>("idle");
+  const [missing, setMissing] = useState<Set<string>>(new Set());
+  const [groupId, setGroupId] = useState("");
+  const { profile } = useSync();
+  const { groups, addGroupExpense, myUserId } = useGroups();
   const [category, setCategory] = useState<CategoryType>(categoriesList[0]?.name || "Groceries");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(paymentMethodsList[0] || "Credit Card");
   const [selectedTags, setSelectedTags] = useState<string[]>(["receipt"]);
@@ -99,6 +118,52 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
     };
   }, [isOpen, inputMode, facingMode, capturedImage]);
 
+  // Read the bill on the phone as soon as there is a photo, then fill in what was found.
+  useEffect(() => {
+    if (!capturedImage) return;
+    if (!canReadBills()) {
+      setReadState("unsupported");
+      return;
+    }
+    let cancelled = false;
+    setReadState("reading");
+    (async () => {
+      let text = await readBillText(capturedImage);
+      let parsed = text ? parseReceipt(text) : null;
+      if ((!parsed || parsed.amount === null) && profile?.countryCode === "IN") {
+        const hindi = await readBillText(capturedImage, true);
+        if (hindi) {
+          text = [text, hindi].filter(Boolean).join("\n");
+          parsed = parseReceipt(text);
+        }
+      }
+      if (cancelled) return;
+      if (!parsed) {
+        setReadState("failed");
+        setMissing(new Set(["amount", "merchant", "date"]));
+        return;
+      }
+      const gaps = new Set<string>();
+      if (parsed.amount !== null) setTotalAmount(String(parsed.amount));
+      else gaps.add("amount");
+      if (parsed.merchant) {
+        setMerchant(parsed.merchant);
+        setTitle((t) => t || parsed!.merchant!);
+      } else gaps.add("merchant");
+      if (parsed.date) setDate(parsed.date);
+      else gaps.add("date");
+      if (parsed.currency && SERVER_CURRENCIES.has(parsed.currency)) setCurrency(parsed.currency);
+      if (parsed.category && categoriesList.some((c) => c.name === parsed!.category)) setCategory(parsed.category as CategoryType);
+      setTax(parsed.tax);
+      setMissing(gaps);
+      setReadState(gaps.size === 0 ? "done" : gaps.size === 3 ? "failed" : "partial");
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [capturedImage]);
+
   const capturePhoto = () => {
     if (!videoRef.current || !canvasRef.current) return;
 
@@ -121,19 +186,17 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      setCapturedImage(dataUrl);
-      if (!merchant) {
-        const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
-        setMerchant(cleanName);
-      }
+    reader.onload = async (event) => {
+      setCapturedImage(await compressImage(event.target?.result as string));
     };
     reader.readAsDataURL(file);
   };
 
   const handleRetake = () => {
     setCapturedImage(null);
+    setReadState("idle");
+    setMissing(new Set());
+    setTax(null);
     if (inputMode === "camera") {
       startCamera();
     }
@@ -157,18 +220,45 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
     if (amt <= 0 && !title && !merchant) return;
 
     const finalTitle = title.trim() || (merchant ? `${merchant} Purchase` : "Receipt Expense");
+    const taxNote = tax ? `GST/Tax: ${tax.toFixed(2)}` : "";
+    const fullNotes = [notes.trim(), taxNote].filter(Boolean).join("\n");
+
+    const group = groups.find((g) => g.id === groupId);
+    if (group && amt > 0) {
+      addGroupExpense(group.id, {
+        id: "gexp-" + crypto.randomUUID(),
+        title: finalTitle,
+        amount: Math.round(amt * 100) / 100,
+        currency,
+        date,
+        category,
+        paidBy: myUserId || group.members[0].userId,
+        splitType: "equal",
+        splits: group.members.map((m) => ({ userId: m.userId, value: null })),
+        notes: fullNotes || null,
+      });
+      onClose();
+      setCapturedImage(null);
+      setMerchant("");
+      setTitle("");
+      setTotalAmount("");
+      setGroupId("");
+      return;
+    }
 
     const newExpense = addExpense({
       title: finalTitle,
       amount: amt,
-      currency: settings.defaultCurrency,
+      currency,
       date: date || new Date().toISOString().split("T")[0],
       category,
       tags: selectedTags,
       paymentMethod,
       merchant: merchant.trim() || undefined,
       receiptImage: capturedImage || undefined,
-      notes: notes.trim() || undefined,
+      notes: fullNotes || undefined,
+      taxAmount: tax ?? undefined,
+      source: "scan",
     });
 
     if (onExpenseAdded) {
@@ -194,9 +284,9 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
               <Camera className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="font-bold text-slate-900 text-base">Attach Receipt Photo</h2>
+              <h2 className="font-bold text-slate-900 text-base">Scan bill</h2>
               <p className="text-xs text-slate-500">
-                Capture a photo or upload a receipt file to attach directly to your local ledger
+                Take a photo or pick one from the gallery. The bill is read on your phone, even offline.
               </p>
             </div>
           </div>
@@ -227,7 +317,7 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
                   }`}
                 >
                   <Camera className="w-3.5 h-3.5" />
-                  Live Camera
+                  Camera
                 </button>
                 <button
                   type="button"
@@ -242,7 +332,7 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
                   }`}
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  Upload Image File
+                  Gallery
                 </button>
               </div>
 
@@ -362,6 +452,27 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
 
               {/* Expense Details Form */}
               <div className="md:col-span-7 space-y-3.5 text-xs">
+                {readState !== "idle" && (
+                  <div
+                    id="bill-read-status"
+                    className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs font-medium ${
+                      readState === "reading"
+                        ? "bg-indigo-50 border-indigo-200 text-indigo-800"
+                        : readState === "done"
+                          ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                          : "bg-amber-50 border-amber-200 text-amber-800"
+                    }`}
+                  >
+                    {readState === "reading" ? <RefreshCw className="w-4 h-4 animate-spin" /> : readState === "done" ? <Check className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+                    <span>
+                      {readState === "reading" && "Reading the bill…"}
+                      {readState === "done" && "Filled in from the bill. Check the details and save."}
+                      {readState === "partial" && "Some details couldn't be read. Fill in the highlighted fields."}
+                      {readState === "failed" && "Couldn't read this bill. Type the amount, or retake a sharper photo."}
+                      {readState === "unsupported" && "Bill reading works in the Android app. Type the details here."}
+                    </span>
+                  </div>
+                )}
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
                     Title / Item Description
@@ -384,19 +495,26 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
                       type="text"
                       value={merchant}
                       onChange={(e) => setMerchant(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                      placeholder="e.g. Trader Joe's, Shell, Target"
+                      className={`w-full px-3 py-2 rounded-lg border ${missing.has("merchant") ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-white"} font-medium text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500`}
+                      placeholder="e.g. Saravana Bhavan"
                     />
                   </div>
 
                   <div>
                     <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                      Total Amount ({settings.defaultCurrency}) *
+                      Total *
                     </label>
-                    <div className="relative">
-                      <span className="absolute left-3 top-2 text-slate-400 font-semibold">
-                        {activeCurrency.symbol}
-                      </span>
+                    <div className="flex gap-1.5">
+                      <select
+                        value={currency}
+                        onChange={(e) => setCurrency(e.target.value)}
+                        className="px-1.5 py-2 rounded-lg border border-slate-200 bg-white font-semibold text-slate-900"
+                        aria-label="Currency"
+                      >
+                        {[...SERVER_CURRENCIES].map((c) => (
+                          <option key={c}>{c}</option>
+                        ))}
+                      </select>
                       <input
                         type="number"
                         step="0.01"
@@ -404,7 +522,7 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
                         value={totalAmount}
                         onChange={(e) => setTotalAmount(e.target.value)}
                         placeholder="0.00"
-                        className="w-full pl-7 pr-3 py-2 rounded-lg border border-slate-200 bg-white font-bold font-mono text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                        className={`w-full min-w-0 px-3 py-2 rounded-lg border ${missing.has("amount") ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-white"} font-bold font-mono text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500`}
                       />
                     </div>
                   </div>
@@ -419,7 +537,7 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
                       type="date"
                       value={date}
                       onChange={(e) => setDate(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                      className={`w-full px-3 py-2 rounded-lg border ${missing.has("date") ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-white"} font-medium text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500`}
                     />
                   </div>
 
@@ -440,6 +558,32 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
                     </select>
                   </div>
                 </div>
+
+                {tax !== null && (
+                  <div className="text-[11px] text-slate-600">
+                    GST / tax on the bill: <b>{formatCurrency(tax, currency)}</b> (saved in notes)
+                  </div>
+                )}
+
+                {groups.length > 0 && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                      Split with
+                    </label>
+                    <select
+                      value={groupId}
+                      onChange={(e) => setGroupId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-800"
+                    >
+                      <option value="">Nobody (personal expense)</option>
+                      {groups.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}, split equally
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
@@ -533,7 +677,7 @@ export const CameraScannerModal: React.FC<CameraScannerModalProps> = ({
             >
               <Check className="w-4 h-4" />
               <span>
-                Save Attached Expense ({formatCurrency(parseFloat(totalAmount) || 0)})
+                Save ({formatCurrency(parseFloat(totalAmount) || 0, currency)})
               </span>
             </button>
           )}

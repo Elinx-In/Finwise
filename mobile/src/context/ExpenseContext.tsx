@@ -9,17 +9,11 @@ import {
   GlobalTimeFilterState,
   TimeFilterMeta,
 } from "../types";
-import {
-  INITIAL_EXPENSES,
-  INITIAL_SUBSCRIPTIONS,
-  INITIAL_BUDGETS,
-  CATEGORIES,
-} from "../data/initialData";
+import { CATEGORIES } from "../data/initialData";
 import { DEFAULT_APP_SETTINGS, DEFAULT_CURRENCIES } from "../data/defaultSettings";
 import { storage } from "../lib/storage";
 import { outbox } from "../sync/outbox";
 import { applyRemote, diffForOutbox, RemoteChange, toChange } from "../sync/merge";
-import { loadProfile } from "../sync/profile";
 
 interface BudgetAlertInfo {
   category: CategoryType | "TOTAL";
@@ -98,7 +92,6 @@ interface ExpenseContextType {
   exportDataJSON: () => void;
   importDataJSON: (jsonString: string) => boolean;
   exportExpensesCSV: () => void;
-  resetToSampleData: () => void;
   /** Sync: apply records pulled from the server without queueing them for upload again. */
   applyRemoteChanges: (changes: RemoteChange[]) => void;
   /** Sync: queue every local record for upload (first sign-in on this phone). */
@@ -114,23 +107,20 @@ const STORAGE_KEY_TAGS = "finwise_custom_tags_v3";
 const STORAGE_KEY_SETTINGS = "finwise_app_settings_v3";
 
 export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // A new install starts empty instead of with demo data, so demo records are never synced to the server.
-  const [isFreshInstall] = useState(() => storage.get(STORAGE_KEY_EXPENSES) === null && loadProfile() === null);
-
   const [settings, setSettings] = useState<AppSettings>(() => {
     return storage.getJSON(STORAGE_KEY_SETTINGS, DEFAULT_APP_SETTINGS);
   });
 
   const [expenses, setExpenses] = useState<Expense[]>(() => {
-    return storage.getJSON(STORAGE_KEY_EXPENSES, isFreshInstall ? [] : INITIAL_EXPENSES);
+    return storage.getJSON(STORAGE_KEY_EXPENSES, []);
   });
 
   const [subscriptions, setSubscriptions] = useState<Subscription[]>(() => {
-    return storage.getJSON(STORAGE_KEY_SUBS, isFreshInstall ? [] : INITIAL_SUBSCRIPTIONS);
+    return storage.getJSON(STORAGE_KEY_SUBS, []);
   });
 
   const [budgets, setBudgets] = useState<BudgetLimit[]>(() => {
-    return storage.getJSON(STORAGE_KEY_BUDGETS, isFreshInstall ? [] : INITIAL_BUDGETS);
+    return storage.getJSON(STORAGE_KEY_BUDGETS, []);
   });
 
   const [customTags, setCustomTags] = useState<string[]>(() => {
@@ -792,26 +782,6 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     link.remove();
   };
 
-  const resetToSampleData = () => {
-    setExpenses(INITIAL_EXPENSES);
-    setSubscriptions(INITIAL_SUBSCRIPTIONS);
-    setBudgets(INITIAL_BUDGETS);
-    setSettings(DEFAULT_APP_SETTINGS);
-    setCustomTags([
-      "essentials",
-      "dining-out",
-      "groceries",
-      "work-expense",
-      "weekend",
-      "coffee",
-      "recurring",
-      "wellness",
-      "fitness",
-      "streaming",
-      "utilities",
-      "tax-deductible",
-    ]);
-  };
 
   return (
     <ExpenseContext.Provider
@@ -863,7 +833,6 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
         exportDataJSON,
         importDataJSON,
         exportExpensesCSV,
-        resetToSampleData,
         applyRemoteChanges,
         queueAllForSync,
       }}

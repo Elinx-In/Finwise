@@ -7,6 +7,10 @@ import { Navbar, NavTab } from "./components/Navbar";
 import { DashboardView } from "./components/DashboardView";
 import { ExpensesView } from "./components/ExpensesView";
 import { SubscriptionsView } from "./components/SubscriptionsView";
+import { GroupsView } from "./components/GroupsView";
+import { GroupsProvider } from "./groups/GroupsContext";
+import { SmsProvider } from "./sms/SmsContext";
+import { SmsInboxView } from "./components/SmsInboxView";
 import { BudgetsView } from "./components/BudgetsView";
 import { AdminSettingsView } from "./components/AdminSettingsView";
 import { CameraScannerModal } from "./components/CameraScannerModal";
@@ -184,6 +188,10 @@ function MainApp() {
           />
         )}
 
+        {activeTab === "groups" && <GroupsView />}
+
+        {activeTab === "sms" && <SmsInboxView onEditExpense={handleOpenEditExpense} />}
+
         {activeTab === "subscriptions" && <SubscriptionsView />}
 
         {activeTab === "budgets" && <BudgetsView />}
@@ -226,7 +234,11 @@ export default function App() {
   return (
     <ExpenseProvider>
       <SyncProvider>
-        <AppGate />
+        <GroupsProvider>
+          <SmsProvider>
+            <AppGate />
+          </SmsProvider>
+        </GroupsProvider>
       </SyncProvider>
     </ExpenseProvider>
   );

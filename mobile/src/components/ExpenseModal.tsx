@@ -12,6 +12,7 @@ import {
   FileText,
 } from "lucide-react";
 import { useExpenses } from "../context/ExpenseContext";
+import { budgetImpact } from "../budgets/budgetImpact";
 import { Expense, CategoryType, PaymentMethod, LineItem } from "../types";
 import { ConfirmModal } from "./ConfirmModal";
 
@@ -36,6 +37,8 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
     paymentMethodsList,
     settings,
     formatCurrency,
+    budgets,
+    expenses,
   } = useExpenses();
 
   const [title, setTitle] = useState("");
@@ -372,6 +375,28 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
             />
           </div>
+
+          {/* Budget warning before saving (uses data on the phone, so it also works offline) */}
+          {(() => {
+            const amt = parseFloat(amount);
+            if (!(amt > 0)) return null;
+            const hits = budgetImpact(budgets, expenses, { amount: amt, category, date, excludeId: initialExpense?.id }).filter((h) => h.state !== "ok");
+            if (!hits.length) return null;
+            const over = hits.some((h) => h.state === "over");
+            return (
+              <div
+                id="expense-budget-warning"
+                className={`rounded-xl border p-3 space-y-1 ${over ? "bg-rose-50 border-rose-200 text-rose-800" : "bg-amber-50 border-amber-200 text-amber-900"}`}
+              >
+                {hits.map((h) => (
+                  <div key={h.category} className="text-xs">
+                    <b>{h.state === "over" ? "Exceeded" : "Near limit"}: {h.category}</b> budget will be at {h.percentAfter}% (
+                    {formatCurrency(h.spentAfter)} of {formatCurrency(h.limit)}).
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
 
           {/* Footer Actions */}
           <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">

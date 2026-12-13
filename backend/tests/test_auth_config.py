@@ -44,3 +44,13 @@ def test_update_profile(client, register):
     r = client.patch("/api/v1/me", headers=headers, json={"currency": "gbp", "countryCode": "GB"})
     assert r.status_code == 200
     assert (r.json()["countryCode"], r.json()["currency"]) == ("GB", "GBP")
+
+
+def test_sms_templates_for_india(client, register):
+    headers, _ = register(email="sms@example.com", country="IN", currency="INR")
+    templates = client.get("/api/v1/sms-templates", headers=headers).json()
+    banks = {t["bank"] for t in templates}
+    assert {"HDFC Bank", "SBI", "ICICI Bank", "Axis Bank", "Kotak Bank"} <= banks
+    assert all("(?<amount>" in t["bodyPattern"] and t["type"] == "debit" for t in templates)
+    other, _ = register(email="sms-de@example.com", country="DE", currency="EUR")
+    assert client.get("/api/v1/sms-templates", headers=other).json() == []

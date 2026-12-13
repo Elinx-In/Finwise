@@ -166,6 +166,8 @@ def add_group_expense(group_id: UUID, body: GroupExpenseCreate, user: CurrentUse
     entries, shares = _shares(db, group_id, paid_by, body.split_type, body.amount,
                               {s.user_id: s.value for s in body.splits})
     expense_id = body.id or f"gexp-{uuid4()}"
+    if expense_id.startswith("rec-"):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "id prefix rec- is reserved for repeating expenses")
     existing = db.execute(text("SELECT group_id FROM expenses WHERE id = :id"), {"id": expense_id}).first()
     if existing:
         if existing.group_id != group_id:

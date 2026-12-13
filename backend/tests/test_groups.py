@@ -78,6 +78,9 @@ def test_group_expense_id_from_elsewhere_is_rejected(client, register):
     r = client.post(f"/api/v1/groups/{gid}/expenses", headers=headers, json={
         "id": "exp-private-1", "title": "x", "amount": 1, "date": "2026-12-13"})
     assert r.status_code == 409
+    r = client.post(f"/api/v1/groups/{gid}/expenses", headers=headers, json={
+        "id": "rec-00000000-0000-0000-0000-000000000000-2026-12-01", "title": "x", "amount": 1, "date": "2026-12-13"})
+    assert r.status_code == 422
 
 
 def test_monthly_rent_and_group_subscription(client, register):

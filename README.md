@@ -39,7 +39,7 @@ Turn on airplane mode, add or edit expenses (the cloud icon shows the number wai
 ```bash
 cd backend
 python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db   # from the repo root
+docker compose -f ../docker-compose.yml -f ../docker-compose.dev.yml up -d db
 .venv/bin/pytest -q              # uses a throwaway finwise_test database
 .venv/bin/uvicorn app.main:app --reload
 ```

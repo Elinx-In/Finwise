@@ -70,6 +70,14 @@ describe("rows", () => {
   });
 });
 
+describe("dates", () => {
+  it("reads a month-first export in the right months", () => {
+    const txns = parseRows([["Date", "Description", "Debit", "Credit"], ["12/05/2026", "Target", "10", ""], ["12/19/2026", "Walmart", "20", ""]]);
+    expect(txns.map((t) => t.date)).toEqual(["2026-12-05", "2026-12-19"]);
+    expect(parseRows([["Date", "Description", "Debit", "Credit"], ["05/12/2026", "Zepto", "10", ""]])[0].date).toBe("2026-12-05");
+  });
+});
+
 describe("pdf", () => {
   const item = (str: string, x: number, y: number, w = str.length * 5): PdfItem => ({ str, x, y, w });
   it("puts PDF text into the header's columns, across pages", () => {

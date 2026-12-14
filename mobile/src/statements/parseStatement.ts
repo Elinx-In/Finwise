@@ -51,7 +51,24 @@ export function headerColumns(row: Cell[]): Columns | null {
   return cols.date !== undefined && cols.desc !== undefined && hasMoney ? cols : null;
 }
 
-const toIsoDate = (c: Cell): string | null => {
+type DateOrder = "dmy" | "mdy";
+const NUM_DATE = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\b/;
+
+/** Numeric dates are day-first, unless the file only makes sense month-first (e.g. 12/19/2026). */
+export function dateOrder(rows: Cell[][]): DateOrder {
+  let dayFirst = false;
+  let monthFirst = false;
+  for (const row of rows)
+    for (const c of row) {
+      const m = typeof c === "string" ? c.trim().match(NUM_DATE) : null;
+      if (!m) continue;
+      if (+m[1] > 12) dayFirst = true;
+      if (+m[2] > 12) monthFirst = true;
+    }
+  return monthFirst && !dayFirst ? "mdy" : "dmy";
+}
+
+const toIsoDate = (c: Cell, order: DateOrder = "dmy"): string | null => {
   if (c instanceof Date) {
     if (isNaN(c.getTime())) return null;
     // SheetJS dates are local midnight; read the local calendar day.
@@ -64,7 +81,8 @@ const toIsoDate = (c: Cell): string | null => {
   }
   const s = norm(c);
   if (!s || s.length > 30 || !/\d/.test(s)) return null;
-  return findDate(s);
+  const m = order === "mdy" ? s.match(NUM_DATE) : null;
+  return findDate(m ? `${m[2]}/${m[1]}/${m[3]}` : s);
 };
 
 /** "1,234.50", "1,234.50 Dr", "(500.00)", "-500", "₹ 1,23,456.78" -> signed amount info. */
@@ -157,6 +175,7 @@ export function categorize(desc: string, merchant: string, type: TxnType): strin
 interface RowState {
   cols: Columns | null;
   prevBalance: number | null;
+  order: DateOrder;
   last: ParsedTxn | null;
   /** Unsigned amounts in a single amount column; they are credits if that column also has negative (debit) amounts. */
   unsigned: ParsedTxn[];
@@ -165,7 +184,7 @@ interface RowState {
 
 function txnFromRow(row: Cell[], st: RowState): ParsedTxn | "continuation" | null {
   const cols = st.cols!;
-  const date = toIsoDate(row[cols.date!]) ?? (cols.valueDate !== undefined ? toIsoDate(row[cols.valueDate]) : null);
+  const date = toIsoDate(row[cols.date!], st.order) ?? (cols.valueDate !== undefined ? toIsoDate(row[cols.valueDate], st.order) : null);
   const desc = norm(row[cols.desc!]);
   const bal = cols.balance !== undefined ? parseMoney(row[cols.balance]) : null;
   const balance = bal ? bal.value * (bal.sign === -1 ? -1 : 1) : null;
@@ -216,7 +235,7 @@ function txnFromRow(row: Cell[], st: RowState): ParsedTxn | "continuation" | nul
 /** Rows from a spreadsheet/CSV, or column-aligned PDF lines. Header rows may repeat (one per page). */
 export function parseRows(rows: Cell[][]): ParsedTxn[] {
   const out: ParsedTxn[] = [];
-  const st: RowState = { cols: null, prevBalance: null, last: null, unsigned: [], sawNegative: false };
+  const st: RowState = { cols: null, prevBalance: null, order: dateOrder(rows), last: null, unsigned: [], sawNegative: false };
   for (const row of rows) {
     const h = headerColumns(row);
     if (h) {

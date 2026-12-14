@@ -55,17 +55,36 @@ export function monthsWithData(txns: StatementTxn[], currency: string): string[]
 }
 
 const DAY = 86_400_000;
-/** The expense already in FinWise for this statement debit (same amount and currency, within 2 days). */
-export function matchingExpense(t: StatementTxn, expenses: Expense[], taken?: Set<string>): Expense | undefined {
-  if (t.type !== "debit") return undefined;
-  if (t.expenseId) return expenses.find((e) => e.id === t.expenseId);
-  return expenses.find(
-    (e) =>
-      !taken?.has(e.id) &&
-      (e.currency || t.currency) === t.currency &&
-      Math.abs(e.amount - t.amount) < 0.01 &&
-      Math.abs(Date.parse(e.date) - Date.parse(t.date)) <= 2 * DAY,
-  );
+/**
+ * Pairs statement debits with expenses already in FinWise (same amount and currency, within 2 days).
+ * Each expense pairs with one debit at most, so of two equal payments only one counts as logged.
+ */
+export function matchExpenses(txns: StatementTxn[], expenses: Expense[]): Map<string, Expense> {
+  const byId = new Map(expenses.map((e) => [e.id, e]));
+  const out = new Map<string, Expense>();
+  const taken = new Set<string>();
+  for (const t of txns) {
+    const e = t.expenseId ? byId.get(t.expenseId) : undefined;
+    if (e && !taken.has(e.id)) {
+      out.set(t.id, e);
+      taken.add(e.id);
+    }
+  }
+  const rest = txns.filter((t) => t.type === "debit" && !out.has(t.id)).sort((a, b) => a.date.localeCompare(b.date));
+  for (const t of rest) {
+    const e = expenses.find(
+      (x) =>
+        !taken.has(x.id) &&
+        (x.currency || t.currency) === t.currency &&
+        Math.abs(x.amount - t.amount) < 0.01 &&
+        Math.abs(Date.parse(x.date) - Date.parse(t.date)) <= 2 * DAY,
+    );
+    if (e) {
+      out.set(t.id, e);
+      taken.add(e.id);
+    }
+  }
+  return out;
 }
 
 export interface CategoryLine {
@@ -146,12 +165,8 @@ export function buildReport(txns: StatementTxn[], expenses: Expense[], month: st
   });
 
   const monthExpenses = expenses.filter((e) => e.date.startsWith(month) && (e.currency || currency) === currency);
-  const taken = new Set<string>();
-  const notInExpenses = debits.filter((t) => {
-    const e = matchingExpense(t, expenses, taken);
-    if (e) taken.add(e.id);
-    return !e;
-  });
+  const matches = matchExpenses(mine, expenses);
+  const notInExpenses = debits.filter((t) => !matches.has(t.id));
 
   return {
     month,

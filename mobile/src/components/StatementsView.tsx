@@ -3,7 +3,7 @@ import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, XAxis } from "
 import { ArrowDownRight, ArrowUpRight, Check, FileText, FileUp, Lock, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { useExpenses } from "../context/ExpenseContext";
 import { useStatements, type ImportOutcome } from "../statements/StatementsContext";
-import { buildReport, matchingExpense, monthLabel, monthsWithData, shiftMonth } from "../statements/report";
+import { buildReport, matchExpenses, monthLabel, monthsWithData, shiftMonth } from "../statements/report";
 
 // Colours for the statement-only categories; the rest come from the app's category list.
 const EXTRA_COLORS: Record<string, string> = {
@@ -50,6 +50,7 @@ export const StatementsView: React.FC = () => {
     if (months.length && !months.includes(month)) setMonth(months[0]);
   }, [months, month]);
 
+  const matches = useMemo(() => matchExpenses(txns, expenses), [txns, expenses]);
   const report = useMemo(() => (month ? buildReport(txns, expenses, month, currency) : null), [txns, expenses, month, currency]);
   const color = (cat: string) => categoriesList.find((c) => c.name === cat || c.id === cat)?.color || EXTRA_COLORS[cat] || "#94a3b8";
   const categoryOptions = useMemo(() => [...new Set([...categoriesList.map((c) => c.name), ...STATEMENT_CATEGORIES])], [categoriesList]);
@@ -434,7 +435,7 @@ export const StatementsView: React.FC = () => {
             </div>
             <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
               {(showAll ? monthTxns : monthTxns.slice(0, 15)).map((t) => {
-                const inApp = t.type === "debit" ? matchingExpense(t, expenses) : undefined;
+                const inApp = t.type === "debit" ? matches.get(t.id) : undefined;
                 return (
                   <div key={t.id} className="px-3.5 py-2.5">
                     <div className="flex items-start justify-between gap-2">

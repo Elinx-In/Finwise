@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useExpenses } from "../context/ExpenseContext";
 import { storage } from "../lib/storage";
-import { merchantKey, matchingExpense, statementKeys, type StatementFile, type StatementTxn } from "./report";
+import { matchExpenses, merchantKey, statementKeys, type StatementFile, type StatementTxn } from "./report";
 import { PasswordNeeded, readStatement } from "./readFile";
 
 /** Statements and their transactions live on this phone only; they are never synced. */
@@ -130,8 +130,9 @@ export const StatementsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     (txnIds: string[]) => {
       const method = paymentMethodsList.find((m) => /bank|transfer|upi|net/i.test(m)) || paymentMethodsList[0] || "Bank Transfer";
       const linked = new Map<string, string>();
+      const matches = matchExpenses(txns, expenses);
       for (const t of txns) {
-        if (!txnIds.includes(t.id) || t.type !== "debit" || matchingExpense(t, expenses)) continue;
+        if (!txnIds.includes(t.id) || t.type !== "debit" || matches.has(t.id)) continue;
         const e = addExpense({
           title: t.merchant,
           merchant: t.merchant,

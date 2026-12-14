@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { categorize, headerColumns, merchantFromNarration, parseLooseLines, parseMoney, parseRows, pdfPagesToRows, type PdfItem } from "./parseStatement";
-import { buildReport, statementKeys, txnKey, type StatementTxn } from "./report";
+import { buildReport, matchExpenses, statementKeys, txnKey, type StatementTxn } from "./report";
 import type { Expense } from "../types";
 
 describe("header detection", () => {
@@ -129,6 +129,14 @@ describe("report", () => {
     expect(r.trend.map((m) => m.spent)).toEqual([0, 0, 0, 3000, 3000, 6000]);
     expect(r.logged).toBe(500);
     expect(r.notInExpenses.map((x) => x.amount)).toEqual([1500, 4000]);
+  });
+  it("pairs each expense with one statement payment", () => {
+    const two = [t("2026-12-03", 500, "Food & Dining"), t("2026-12-04", 500, "Food & Dining")];
+    two[1].id = "second";
+    const exp = [{ id: "e1", title: "Swiggy", amount: 500, currency: "INR", date: "2026-12-03", category: "Food & Dining", tags: [], paymentMethod: "UPI", createdAt: "" }] as Expense[];
+    const m = matchExpenses(two, exp);
+    expect([...m.keys()]).toEqual([two[0].id]);
+    expect(buildReport(two, exp, "2026-12", "INR").notInExpenses.map((x) => x.id)).toEqual(["second"]);
   });
 });
 

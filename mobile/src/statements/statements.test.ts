@@ -144,6 +144,10 @@ describe("report", () => {
     const m = matchExpenses(two, exp);
     expect([...m.keys()]).toEqual([two[0].id]);
     expect(buildReport(two, exp, "2026-12", "INR").notInExpenses.map((x) => x.id)).toEqual(["second"]);
+    const straddle = [t("2026-11-30", 500, "Food & Dining"), t("2026-12-01", 500, "Food & Dining")];
+    straddle[0].id = "nov";
+    straddle[1].id = "dec";
+    expect([...matchExpenses(straddle, [{ ...exp[0], date: "2026-12-01" }]).keys()]).toEqual(["dec"]);
   });
 });
 

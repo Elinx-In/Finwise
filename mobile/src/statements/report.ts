@@ -70,19 +70,21 @@ export function matchExpenses(txns: StatementTxn[], expenses: Expense[]): Map<st
       taken.add(e.id);
     }
   }
-  const rest = txns.filter((t) => t.type === "debit" && !out.has(t.id)).sort((a, b) => a.date.localeCompare(b.date));
-  for (const t of rest) {
-    const e = expenses.find(
-      (x) =>
-        !taken.has(x.id) &&
-        (x.currency || t.currency) === t.currency &&
-        Math.abs(x.amount - t.amount) < 0.01 &&
-        Math.abs(Date.parse(x.date) - Date.parse(t.date)) <= 2 * DAY,
-    );
-    if (e) {
-      out.set(t.id, e);
-      taken.add(e.id);
+  // Closest dates pair first, so a payment on the 30th can't take the expense logged for an equal payment on the 1st.
+  const pairs: { t: StatementTxn; e: Expense; gap: number }[] = [];
+  for (const t of txns) {
+    if (t.type !== "debit" || out.has(t.id)) continue;
+    for (const e of expenses) {
+      const gap = Math.abs(Date.parse(e.date) - Date.parse(t.date));
+      if (!taken.has(e.id) && (e.currency || t.currency) === t.currency && Math.abs(e.amount - t.amount) < 0.01 && gap <= 2 * DAY)
+        pairs.push({ t, e, gap });
     }
+  }
+  pairs.sort((a, b) => a.gap - b.gap || a.t.date.localeCompare(b.t.date));
+  for (const { t, e } of pairs) {
+    if (out.has(t.id) || taken.has(e.id)) continue;
+    out.set(t.id, e);
+    taken.add(e.id);
   }
   return out;
 }

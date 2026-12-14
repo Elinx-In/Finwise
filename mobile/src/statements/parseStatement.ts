@@ -276,7 +276,10 @@ export function parseRows(rows: Cell[][]): ParsedTxn[] {
     if (r) out.push(r);
   }
   // The balance before a row is the previous row's, or the next row's when the statement lists newest first.
-  const newestFirst = out.length > 1 && out[0].date > out[out.length - 1].date;
+  // Judge the order from neighbouring rows, so worksheets listed newest month first but each sorted oldest first stay oldest-first.
+  let down = 0;
+  for (let i = 1; i < out.length; i++) down += out[i].date < out[i - 1].date ? 1 : out[i].date > out[i - 1].date ? -1 : 0;
+  const newestFirst = down > 0;
   for (const { txn, idx } of st.byBalance) {
     const before = st.balances[newestFirst ? idx + 1 : idx - 1];
     if (before === undefined) {

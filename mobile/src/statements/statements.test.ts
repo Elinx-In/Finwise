@@ -69,6 +69,9 @@ describe("rows", () => {
     expect(byBalance.map((t) => [t.type, t.category])).toEqual([["debit", "Groceries"], ["credit", "Transfers In"]]);
     const newestFirst = parseRows([["Date", "Particulars", "Amount", "Balance"], ["03-12-2026", "IMPS from Priya", "500.00", "1300.00"], ["02-12-2026", "Zepto", "200.00", "800.00"], ["01-12-2026", "B/F", "", "1000.00"]]);
     expect(newestFirst.map((t) => [t.type, t.category])).toEqual([["credit", "Transfers In"], ["debit", "Groceries"]]);
+    const head = ["Date", "Particulars", "Amount", "Balance"];
+    const sheets = parseRows([head, ["01-12-2026", "Zepto", "200.00", "800.00"], ["02-12-2026", "Uber", "100.00", "700.00"], ["03-12-2026", "Blinkit", "50.00", "650.00"], head, ["01-11-2026", "B/F", "", "2000.00"], ["02-11-2026", "Swiggy", "300.00", "1700.00"], ["03-11-2026", "IMPS from Priya", "500.00", "2200.00"]]);
+    expect(sheets.slice(1).map((t) => t.type)).toEqual(["debit", "debit", "debit", "credit"]);
   });
 });
 

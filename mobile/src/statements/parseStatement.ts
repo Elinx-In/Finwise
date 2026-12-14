@@ -207,7 +207,8 @@ function txnFromRow(row: Cell[], st: RowState): ParsedTxn | "continuation" | nul
     return desc && !moneyCells ? "continuation" : null;
   }
   if (SKIP_DESC.test(desc)) {
-    if (balance !== null) st.balances.push(balance);
+    // B/F and C/F rows at page breaks repeat the neighbouring balance; keeping the repeat would look like a zero change.
+    if (balance !== null && st.balances[st.balances.length - 1] !== balance) st.balances.push(balance);
     return null;
   }
   let amount = 0;

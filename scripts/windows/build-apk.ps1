@@ -19,5 +19,8 @@ Set-Location android
 .\gradlew.bat assembleDebug
 if ($LASTEXITCODE -ne 0) { throw "Gradle build failed (JDK 21 is required: set JAVA_HOME)" }
 
-$apk = "$root\mobile\android\app\build\outputs\apk\debug\app-debug.apk"
+$version = (Select-String -Path "$root\mobile\android\app\build.gradle" -Pattern 'versionName "(.*)"').Matches[0].Groups[1].Value
+$out = "$root\mobile\android\app\build\outputs\apk\debug"
+$apk = "$out\FinWise-v$version.apk"
+Copy-Item "$out\app-debug.apk" $apk -Force
 Write-Host "APK: $apk  (API: $env:VITE_API_BASE_URL)"

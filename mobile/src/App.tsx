@@ -11,6 +11,8 @@ import { GroupsView } from "./components/GroupsView";
 import { GroupsProvider } from "./groups/GroupsContext";
 import { SmsProvider } from "./sms/SmsContext";
 import { SmsInboxView } from "./components/SmsInboxView";
+import { StatementsProvider } from "./statements/StatementsContext";
+import { StatementsView } from "./components/StatementsView";
 import { BudgetsView } from "./components/BudgetsView";
 import { AdminSettingsView } from "./components/AdminSettingsView";
 import { CameraScannerModal } from "./components/CameraScannerModal";
@@ -192,6 +194,8 @@ function MainApp() {
 
         {activeTab === "sms" && <SmsInboxView onEditExpense={handleOpenEditExpense} />}
 
+        {activeTab === "statements" && <StatementsView />}
+
         {activeTab === "subscriptions" && <SubscriptionsView />}
 
         {activeTab === "budgets" && <BudgetsView />}
@@ -236,7 +240,9 @@ export default function App() {
       <SyncProvider>
         <GroupsProvider>
           <SmsProvider>
-            <AppGate />
+            <StatementsProvider>
+              <AppGate />
+            </StatementsProvider>
           </SmsProvider>
         </GroupsProvider>
       </SyncProvider>

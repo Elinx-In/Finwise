@@ -1,11 +1,11 @@
 import React from "react";
-import { Wallet, Camera, Plus, Settings, MessageSquare } from "lucide-react";
+import { Wallet, Camera, Plus, Settings, MessageSquare, FileText } from "lucide-react";
 import { useSms } from "../sms/SmsContext";
 import { useExpenses } from "../context/ExpenseContext";
 import { HeaderDateFilter } from "./HeaderDateFilter";
 import { SyncStatusChip } from "./SyncStatusChip";
 
-export type NavTab = "dashboard" | "expenses" | "groups" | "subscriptions" | "budgets" | "sms" | "admin-settings";
+export type NavTab = "dashboard" | "expenses" | "groups" | "subscriptions" | "budgets" | "sms" | "statements" | "admin-settings";
 
 interface NavbarProps {
   activeTab: NavTab;
@@ -96,6 +96,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {reviewCount}
                 </span>
               )}
+            </button>
+
+            <button
+              id="btn-header-statements"
+              onClick={() => setActiveTab("statements")}
+              className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                activeTab === "statements" ? "bg-indigo-50 text-indigo-700" : "text-slate-500 hover:text-slate-800 hover:bg-slate-100"
+              }`}
+              title="Bank statements"
+              aria-label="Bank statements"
+            >
+              <FileText className="w-4 h-4" />
             </button>
 
             <SyncStatusChip onClick={() => setActiveTab("admin-settings")} />

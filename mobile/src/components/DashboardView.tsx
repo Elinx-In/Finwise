@@ -10,6 +10,7 @@ import {
   PieChart as PieChartIcon,
   Receipt,
   ChevronRight,
+  FileText,
   ChevronDown,
   BarChart3,
   ExternalLink,
@@ -678,6 +679,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
         </div>
       </div>
+
+      <button
+        id="btn-home-statements"
+        onClick={() => setActiveTab("statements")}
+        className="w-full flex items-center gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-3 text-left cursor-pointer"
+      >
+        <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+          <FileText className="w-4 h-4" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-bold text-slate-900">Bank statements</div>
+          <div className="text-[11px] text-slate-500">Upload PDF or Excel statements for a monthly report</div>
+        </div>
+        <ChevronRight className="w-4 h-4 text-slate-400" />
+      </button>
 
       {groupLines.length > 0 && (
         <button

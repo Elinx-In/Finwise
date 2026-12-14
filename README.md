@@ -25,12 +25,15 @@ Needs Docker Desktop, ngrok (signed in with `ngrok config add-authtoken ...`) an
 3. Build the APK with that address (needs Node 22, JDK 21 and the Android SDK):
    `powershell -ExecutionPolicy Bypass -File scripts\windows\build-apk.ps1`
    Or run the **Build Android APK** GitHub Action with the `api_base_url` input and download the artifact.
-4. Copy `mobile/android/app/build/outputs/apk/debug/FinWise-v<version>.apk` to the phone, allow "Install unknown apps", and install.
-   For each new APK, raise `versionCode` (by 1) and `versionName` in `mobile/android/app/build.gradle`; the file name follows `versionName`.
+4. Copy `mobile/android/app/build/outputs/apk/debug/FinWise-v<versionCode>.apk` to the phone, allow "Install unknown apps", and install.
+   For each new APK, raise `versionCode` (by 1) and `versionName` in `mobile/android/app/build.gradle`; the file name follows `versionCode` (FinWise-v2.apk, FinWise-v3.apk, ...).
 5. On first launch the app asks for email (pre-filled from the phone's Google account), country and currency.
    If the ngrok address changes later, enter the new one in **Settings → Account & Sync → Server address** (no rebuild needed).
 
 Stop everything with `docker compose down` (add `-v` to delete the database). New database scripts in `db/migrations` are applied automatically on the next start. The phone can reach the API only while your PC, Docker and ngrok are running.
+
+### Bank statements
+Home → **Bank statements** (or the document icon in the top bar) reads PDF, XLS/XLSX and CSV statements from any bank, several at a time, entirely on the phone (`mobile/src/statements`). Columns are found from the header row, password-protected PDFs ask for the password, and transactions already imported from an overlapping statement are skipped. The monthly report compares with earlier months stored on the phone; statements are never sent to the API. Only debits the user chooses to "Add to expenses" become normal (synced) expenses. Scanned image-only PDFs aren't supported.
 
 ### Offline test
 Turn on airplane mode, add or edit expenses (the cloud icon shows the number waiting), turn it off: the changes upload within a few seconds.

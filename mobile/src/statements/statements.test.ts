@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { categorize, headerColumns, merchantFromNarration, parseLooseLines, parseMoney, parseRows, pdfPagesToRows, type PdfItem } from "./parseStatement";
-import { buildReport, txnKey, type StatementTxn } from "./report";
+import { buildReport, statementKeys, txnKey, type StatementTxn } from "./report";
 import type { Expense } from "../types";
 
 describe("header detection", () => {
@@ -129,5 +129,15 @@ describe("report", () => {
     expect(r.trend.map((m) => m.spent)).toEqual([0, 0, 0, 3000, 3000, 6000]);
     expect(r.logged).toBe(500);
     expect(r.notInExpenses.map((x) => x.amount)).toEqual([1500, 4000]);
+  });
+});
+
+describe("statement keys", () => {
+  it("keeps equal rows in one file apart but matches them across overlapping files", () => {
+    const atm = { date: "2026-12-05", type: "debit" as const, amount: 2000, description: "ATM WDL 0912 MG ROAD", merchant: "ATM withdrawal", category: "Cash Withdrawal" };
+    const swiggy = (ref: string) => ({ ...atm, amount: 450, description: `UPI-SWIGGY LIMITED-SWIGGY@ICICI-ICIC0DC0099-${ref}-PAYMENT` });
+    const a = statementKeys([atm, atm, swiggy("412345678901"), swiggy("412345678902")], "INR");
+    expect(new Set(a).size).toBe(4);
+    expect(statementKeys([atm, atm], "INR")).toEqual(a.slice(0, 2));
   });
 });

@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useExpenses } from "../context/ExpenseContext";
 import { storage } from "../lib/storage";
-import { merchantKey, matchingExpense, txnKey, type StatementFile, type StatementTxn } from "./report";
+import { merchantKey, matchingExpense, statementKeys, type StatementFile, type StatementTxn } from "./report";
 import { PasswordNeeded, readStatement } from "./readFile";
 
 /** Statements and their transactions live on this phone only; they are never synced. */
@@ -68,16 +68,17 @@ export const StatementsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const known = new Set(txnsRef.current.map((t) => t.key));
       const fresh: StatementTxn[] = [];
       let skipped = 0;
-      for (const t of result.txns) {
-        const key = txnKey(t, currency);
+      const keys = statementKeys(result.txns, currency);
+      result.txns.forEach((t, i) => {
+        const key = keys[i];
         if (known.has(key)) {
           skipped++;
-          continue;
+          return;
         }
         known.add(key);
         const rule = rules[`${t.type}:${merchantKey(t.merchant)}`];
         fresh.push({ ...t, category: rule || t.category, id: newId("st"), statementId, currency, key });
-      }
+      });
       if (!fresh.length) return { status: "duplicate", skipped };
       const dates = fresh.map((t) => t.date).sort();
       const stored: StatementFile = {

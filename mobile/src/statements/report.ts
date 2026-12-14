@@ -22,7 +22,18 @@ export interface StatementFile {
 }
 
 export const txnKey = (t: Pick<ParsedTxn, "date" | "type" | "amount" | "description">, currency: string) =>
-  [t.date, t.type, t.amount.toFixed(2), currency, t.description.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "").slice(0, 40)].join("|");
+  [t.date, t.type, t.amount.toFixed(2), currency, t.description.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "")].join("|");
+
+/** Keys for one statement's rows; identical rows in the same file (two equal ATM withdrawals in a day) are numbered so both are kept. */
+export function statementKeys(txns: ParsedTxn[], currency: string): string[] {
+  const seen = new Map<string, number>();
+  return txns.map((t) => {
+    const base = txnKey(t, currency);
+    const n = seen.get(base) || 0;
+    seen.set(base, n + 1);
+    return n ? `${base}#${n}` : base;
+  });
+}
 
 export const merchantKey = (m: string) => m.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 

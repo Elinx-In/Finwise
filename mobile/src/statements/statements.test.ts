@@ -77,6 +77,8 @@ describe("dates", () => {
     const txns = parseRows([["Date", "Description", "Debit", "Credit"], ["12/05/2026", "Target", "10", ""], ["12/19/2026", "Walmart", "20", ""]]);
     expect(txns.map((t) => t.date)).toEqual(["2026-12-05", "2026-12-19"]);
     expect(parseRows([["Date", "Description", "Debit", "Credit"], ["05/12/2026", "Zepto", "10", ""]])[0].date).toBe("2026-12-05");
+    const dayFirst = parseRows([["Generated on 12/19/2026"], ["Date", "Description", "Debit", "Credit"], ["05/12/2026", "Zepto", "10", ""], ["07/12/2026", "Uber", "20", ""]]);
+    expect(dayFirst.map((t) => t.date)).toEqual(["2026-12-05", "2026-12-07"]);
   });
 });
 

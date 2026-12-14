@@ -68,6 +68,18 @@ export function dateOrder(rows: Cell[][]): DateOrder {
   return monthFirst && !dayFirst ? "mdy" : "dmy";
 }
 
+/** Date order from the table's date columns only, so a "generated on" date elsewhere can't decide it. */
+function tableDateOrder(rows: Cell[][]): DateOrder {
+  let cols: Columns | null = null;
+  const cells: Cell[][] = [];
+  for (const row of rows) {
+    const h = headerColumns(row);
+    if (h) cols = h;
+    else if (cols) cells.push([row[cols.date!], cols.valueDate !== undefined ? row[cols.valueDate] : null]);
+  }
+  return dateOrder(cells);
+}
+
 const toIsoDate = (c: Cell, order: DateOrder = "dmy"): string | null => {
   if (c instanceof Date) {
     if (isNaN(c.getTime())) return null;
@@ -241,7 +253,7 @@ function txnFromRow(row: Cell[], st: RowState): ParsedTxn | "continuation" | nul
 /** Rows from a spreadsheet/CSV, or column-aligned PDF lines. Header rows may repeat (one per page). */
 export function parseRows(rows: Cell[][]): ParsedTxn[] {
   const out: ParsedTxn[] = [];
-  const st: RowState = { cols: null, balances: [], byBalance: [], order: dateOrder(rows), last: null, unsigned: [], sawNegative: false };
+  const st: RowState = { cols: null, balances: [], byBalance: [], order: tableDateOrder(rows), last: null, unsigned: [], sawNegative: false };
   for (const row of rows) {
     const h = headerColumns(row);
     if (h) {

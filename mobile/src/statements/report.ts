@@ -7,6 +7,8 @@ export interface StatementTxn extends ParsedTxn {
   currency: string;
   /** Same transaction in two overlapping statements has the same key, so it's kept once. */
   key: string;
+  /** Later uploads that also contain this transaction; it is kept until all of them are removed. */
+  alsoIn?: string[];
   expenseId?: string;
 }
 

@@ -68,10 +68,12 @@ export const StatementsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const known = new Set(txnsRef.current.map((t) => t.key));
       const fresh: StatementTxn[] = [];
       let skipped = 0;
+      const overlap = new Set<string>();
       const keys = statementKeys(result.txns, currency);
       result.txns.forEach((t, i) => {
         const key = keys[i];
         if (known.has(key)) {
+          overlap.add(key);
           skipped++;
           return;
         }
@@ -91,8 +93,9 @@ export const StatementsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         count: fresh.length,
         importedAt: new Date().toISOString(),
       };
-      txnsRef.current = [...txnsRef.current, ...fresh];
-      setTxns((prev) => [...prev, ...fresh]);
+      const tag = (t: StatementTxn) => (overlap.has(t.key) ? { ...t, alsoIn: [...(t.alsoIn || []), statementId] } : t);
+      txnsRef.current = [...txnsRef.current.map(tag), ...fresh];
+      setTxns((prev) => [...prev.map(tag), ...fresh]);
       filesRef.current = [stored, ...filesRef.current];
       setFiles((prev) => [stored, ...prev]);
       return { status: "ok", added: fresh.length, skipped, file: stored };
@@ -102,7 +105,14 @@ export const StatementsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const removeFile = useCallback((id: string) => {
     setFiles((prev) => prev.filter((f) => f.id !== id));
-    setTxns((prev) => prev.filter((t) => t.statementId !== id));
+    setTxns((prev) =>
+      prev.flatMap((t) => {
+        const holders = [t.statementId, ...(t.alsoIn || [])];
+        if (!holders.includes(id)) return [t];
+        const left = holders.filter((h) => h !== id);
+        return left.length ? [{ ...t, statementId: left[0], alsoIn: left.slice(1) }] : [];
+      }),
+    );
   }, []);
 
   const setCategory = useCallback(

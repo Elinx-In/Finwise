@@ -174,7 +174,9 @@ export function categorize(desc: string, merchant: string, type: TxnType): strin
 
 interface RowState {
   cols: Columns | null;
-  prevBalance: number | null;
+  /** Running balances in row order, and the rows whose direction comes from the balance change. */
+  balances: number[];
+  byBalance: { txn: ParsedTxn; idx: number }[];
   order: DateOrder;
   last: ParsedTxn | null;
   /** Unsigned amounts in a single amount column; they are credits if that column also has negative (debit) amounts. */
@@ -193,12 +195,13 @@ function txnFromRow(row: Cell[], st: RowState): ParsedTxn | "continuation" | nul
     return desc && !moneyCells ? "continuation" : null;
   }
   if (SKIP_DESC.test(desc)) {
-    if (balance !== null) st.prevBalance = balance;
+    if (balance !== null) st.balances.push(balance);
     return null;
   }
   let amount = 0;
   let type: TxnType | null = null;
   let unsigned = false;
+  let fromBalance = false;
   const dr = cols.debit !== undefined ? parseMoney(row[cols.debit]) : null;
   const cr = cols.credit !== undefined ? parseMoney(row[cols.credit]) : null;
   if (dr && (!cr || cols.debit !== cols.credit)) {
@@ -217,25 +220,28 @@ function txnFromRow(row: Cell[], st: RowState): ParsedTxn | "continuation" | nul
     else if (a.sign) {
       type = a.sign < 0 ? "debit" : "credit";
       if (a.sign < 0) st.sawNegative = true;
-    } else if (balance !== null && st.prevBalance !== null) type = balance < st.prevBalance ? "debit" : "credit";
-    else {
+    } else if (balance !== null) {
+      type = "debit";
+      fromBalance = true;
+    } else {
       type = "debit";
       unsigned = true;
     }
   }
   if (!type || !amount) return null;
-  if (balance !== null) st.prevBalance = balance;
+  if (balance !== null) st.balances.push(balance);
   const description = desc || "(no description)";
   const merchant = merchantFromNarration(description);
   const txn: ParsedTxn = { date, description, merchant, amount, type, category: categorize(description, merchant, type) };
   if (unsigned) st.unsigned.push(txn);
+  if (fromBalance) st.byBalance.push({ txn, idx: st.balances.length - 1 });
   return txn;
 }
 
 /** Rows from a spreadsheet/CSV, or column-aligned PDF lines. Header rows may repeat (one per page). */
 export function parseRows(rows: Cell[][]): ParsedTxn[] {
   const out: ParsedTxn[] = [];
-  const st: RowState = { cols: null, prevBalance: null, order: dateOrder(rows), last: null, unsigned: [], sawNegative: false };
+  const st: RowState = { cols: null, balances: [], byBalance: [], order: dateOrder(rows), last: null, unsigned: [], sawNegative: false };
   for (const row of rows) {
     const h = headerColumns(row);
     if (h) {
@@ -256,6 +262,17 @@ export function parseRows(rows: Cell[][]): ParsedTxn[] {
     }
     st.last = r;
     if (r) out.push(r);
+  }
+  // The balance before a row is the previous row's, or the next row's when the statement lists newest first.
+  const newestFirst = out.length > 1 && out[0].date > out[out.length - 1].date;
+  for (const { txn, idx } of st.byBalance) {
+    const before = st.balances[newestFirst ? idx + 1 : idx - 1];
+    if (before === undefined) {
+      st.unsigned.push(txn);
+      continue;
+    }
+    txn.type = st.balances[idx] < before ? "debit" : "credit";
+    txn.category = categorize(txn.description, txn.merchant, txn.type);
   }
   if (st.sawNegative) {
     for (const t of st.unsigned) {

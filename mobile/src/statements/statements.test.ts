@@ -67,6 +67,8 @@ describe("rows", () => {
     expect(parseRows([["Date", "Description", "Amount"], ["13.12.2026", "Rewe", -42.5], ["14.12.2026", "Gehalt", 3000]]).map((t) => t.type)).toEqual(["debit", "credit"]);
     const byBalance = parseRows([["Date", "Particulars", "Amount", "Balance"], ["01-12-2026", "B/F", "", "1000.00"], ["02-12-2026", "Zepto", "200.00", "800.00"], ["03-12-2026", "IMPS from Priya", "500.00", "1300.00"]]);
     expect(byBalance.map((t) => [t.type, t.category])).toEqual([["debit", "Groceries"], ["credit", "Transfers In"]]);
+    const newestFirst = parseRows([["Date", "Particulars", "Amount", "Balance"], ["03-12-2026", "IMPS from Priya", "500.00", "1300.00"], ["02-12-2026", "Zepto", "200.00", "800.00"], ["01-12-2026", "B/F", "", "1000.00"]]);
+    expect(newestFirst.map((t) => [t.type, t.category])).toEqual([["credit", "Transfers In"], ["debit", "Groceries"]]);
   });
 });
 

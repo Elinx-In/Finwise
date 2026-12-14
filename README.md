@@ -25,7 +25,8 @@ Needs Docker Desktop, ngrok (signed in with `ngrok config add-authtoken ...`) an
 3. Build the APK with that address (needs Node 22, JDK 21 and the Android SDK):
    `powershell -ExecutionPolicy Bypass -File scripts\windows\build-apk.ps1`
    Or run the **Build Android APK** GitHub Action with the `api_base_url` input and download the artifact.
-4. Copy `mobile/android/app/build/outputs/apk/debug/app-debug.apk` to the phone, allow "Install unknown apps", and install.
+4. Copy `mobile/android/app/build/outputs/apk/debug/FinWise-v<version>.apk` to the phone, allow "Install unknown apps", and install.
+   For each new APK, raise `versionCode` (by 1) and `versionName` in `mobile/android/app/build.gradle`; the file name follows `versionName`.
 5. On first launch the app asks for email (pre-filled from the phone's Google account), country and currency.
    If the ngrok address changes later, enter the new one in **Settings → Account & Sync → Server address** (no rebuild needed).
 
